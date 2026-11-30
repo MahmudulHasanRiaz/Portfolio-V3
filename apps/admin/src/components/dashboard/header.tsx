@@ -6,6 +6,7 @@ import { UserMenu } from "./user-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { NotificationBell } from "./notification-bell";
 import { useCommandPalette } from "@/components/providers/command-palette-provider";
+import { useSession } from "@/components/providers/session-provider";
 
 // Space spec ("Admin Dashboard" redesign): sticky 64px topbar, surface at
 // 86% opacity + backdrop blur(12px) + bottom border; search pill 38px high
@@ -60,6 +61,9 @@ const s: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     gap: 8,
+    // Never shrink: the bell, theme toggle and avatar must never be
+    // squeezed off the right edge — the breadcrumbs shrink instead.
+    flexShrink: 0,
   },
   avatarPill: {
     display: "flex",
@@ -73,6 +77,7 @@ const s: Record<string, React.CSSProperties> = {
 
 export function DashboardHeader() {
   const { setOpen } = useCommandPalette();
+  const { session } = useSession();
 
   return (
     <header style={s.header}>
@@ -98,14 +103,24 @@ export function DashboardHeader() {
       <div style={s.actions}>
         <NotificationBell />
         <ThemeToggle />
-        <div style={s.avatarPill} className="avatar-pill">
-          <UserMenu />
-        </div>
+        {/* Only render the pill when a user is known: UserMenu returns
+            null without a session, and the empty bordered pill it left
+            behind read as a clipped sliver at the right edge — with no
+            avatar button in the DOM, so Sign out was unreachable. */}
+        {session?.user ? (
+          <div style={s.avatarPill} className="avatar-pill">
+            <UserMenu />
+          </div>
+        ) : null}
       </div>
 
       <style jsx>{`
         .breadcrumb-desktop {
           display: block;
+          /* Let long trails shrink (with ellipsis in the crumbs) instead
+             of pushing the actions off the right edge. */
+          min-width: 0;
+          overflow: hidden;
         }
         @media (max-width: 639px) {
           .breadcrumb-desktop {
