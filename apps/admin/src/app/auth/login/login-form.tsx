@@ -234,10 +234,14 @@ function LoginFormInner() {
     [],
   );
 
-  // Brand + available social providers, from the public settings
-  // endpoint (same-origin through the /api/* proxy). The email form
-  // works immediately — this only fills in the brand and the social
-  // buttons, and a failed fetch just leaves them at their defaults.
+  // Brand from the public settings endpoint (same-origin through the
+  // /api/* proxy), and the available social providers from the
+  // unauthenticated /api/public/social-providers endpoint. The
+  // settings endpoint needs an integration token, so it 401s on the
+  // signed-out login page — the providers MUST come from the public
+  // endpoint, or the Google/GitHub buttons never appear (PR #73 root
+  // cause). A failed fetch just leaves brand/social at their
+  // defaults; the email form works immediately either way.
   useEffect(() => {
     let cancelled = false;
     fetch("/api/public/settings")
@@ -254,6 +258,15 @@ function LoginFormInner() {
         ) {
           setFaviconUrl(record.faviconUrl.trim());
         }
+      })
+      .catch(() => {
+        // Brand stays at defaults; email sign-in is unaffected.
+      });
+    fetch("/api/public/social-providers")
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || data === null || typeof data !== "object") return;
+        const record = data as Record<string, unknown>;
         if (Array.isArray(record.socialProviders)) {
           setSocialProviders(
             record.socialProviders.filter(
@@ -263,7 +276,7 @@ function LoginFormInner() {
         }
       })
       .catch(() => {
-        // Brand/social stay at defaults; email sign-in is unaffected.
+        // Social stays hidden; email sign-in is unaffected.
       });
     return () => {
       cancelled = true;
