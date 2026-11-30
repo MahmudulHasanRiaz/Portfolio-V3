@@ -9,9 +9,9 @@ Generated from the route definitions in `apps/api/src/routes/`. Every entry belo
 - Shared logic lives in `src/lib/` (`admin-auth`, `errors`, `rate-limit`, `side-effects`, `validate`, `public-content`, `integrations`, `default-language`, `shared`).
 - Auth: every `/api/admin/*` route calls `requireAuth` (a valid Better Auth session) unless marked "Public (no auth)" below. `/api/public/*` uses the content token (env token or per-integration token). `/api/auth/*` is the Better Auth handler. Every `/api/portal/*` route except the three auth endpoints resolves the signed-in Better Auth user to a portal client (`requirePortalClient`) and returns 401 otherwise.
 
-**Total: 293 routes.**
+**Total: 294 routes.**
 
-## public (4 routes)
+## public (5 routes)
 
 | Method | Path | Auth | What it does | File |
 |---|---|---|---|---|
@@ -19,6 +19,7 @@ Generated from the route definitions in `apps/api/src/routes/`. Every entry belo
 | GET | `/api/public/content/:type/:slug` | Public (content token) | Get content by id | `public.ts` |
 | POST | `/api/public/leads` | Public (content token) | Create lead | `public.ts` |
 | GET | `/api/public/settings` | Public (content token) | List settings | `public.ts` |
+| GET | `/api/public/social-providers` | Public (no auth) | Usable social provider ids for the login page | `public.ts` |
 
 ## auth (2 routes)
 

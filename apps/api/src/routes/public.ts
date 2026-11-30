@@ -21,6 +21,10 @@ import {
   isPublicContentType,
   listPublicContent,
 } from "../lib/public-content";
+import {
+  getUsableSocialProviders,
+  readSocialLoginConfig,
+} from "../lib/social-login-settings";
 
 type Env = {
   Bindings: {
@@ -107,6 +111,25 @@ app.get("/settings", async (c) => {
     return c.json(settings);
   } catch {
     return c.json({ error: "Failed to load public settings" }, 500);
+  }
+});
+
+// GET /api/public/social-providers — which social providers the admin
+// login page may offer, as bare ids (["google"], ["github"], both, or
+// []). Deliberately UNAUTHENTICATED (no content token, no session):
+// the login page is signed out by definition, so it cannot present a
+// token — the token-gated GET /api/public/settings 401s there, which
+// is why the Google button never appeared even with Google fully
+// configured in Settings (PR #73 root cause). The response carries ids
+// only — no client IDs, no secrets, nothing credential-adjacent — so
+// there is nothing to protect. Failures answer [] rather than 500 so
+// the login page never breaks; email sign-in is unaffected either way.
+app.get("/social-providers", async (c) => {
+  try {
+    const config = await readSocialLoginConfig(getApiDb());
+    return c.json({ socialProviders: getUsableSocialProviders(config) });
+  } catch {
+    return c.json({ socialProviders: [] });
   }
 });
 
