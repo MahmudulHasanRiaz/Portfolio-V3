@@ -27,6 +27,13 @@
 //   /api/auth/*            -> {HONO}/api/auth/*
 //   /api/public/*          -> {HONO}/api/public/*
 //   /api/<resource>/*      -> {HONO}/api/admin/<resource>/*
+// EXCEPTION: /api/auth/callback/* does NOT come through here. It has
+// its own route (src/app/api/auth/callback/[provider]/route.ts) which
+// forwards over plain HTTPS instead of the service binding — GET
+// /api/auth/callback/:id through this binding 404s at Hono (verified
+// live 2026-11-30; direct HTTPS handles it fine), which broke the
+// whole Google sign-in round-trip. Do not re-route the callback
+// through this proxy without re-testing the live Google flow.
 // The local route files for those resources are retired (deleted);
 // there are no local /api/* handlers left in the admin app — every
 // /api/* call forwards through this proxy, including /api/portal/*,
