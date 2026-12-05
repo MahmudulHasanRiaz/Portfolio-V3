@@ -268,6 +268,36 @@ export function ensureBnSeoFields(db: ApiDb): Promise<void> {
   return bnSeoFields;
 }
 
+// 0044 (packages/database/drizzle/0044_backup_events.sql):
+// `backup_events` — who downloaded / deleted / manually triggered a
+// backup, and which object. Dumps hold password hashes, emails, lead
+// PII and token hashes, so every access must leave a record; the
+// admin Backups page shows the recent rows. Await this before any
+// query that reads or writes the table.
+let backupEventsTable: Promise<void> | null = null;
+
+export function ensureBackupEvents(db: ApiDb): Promise<void> {
+  if (!backupEventsTable) {
+    backupEventsTable = (async () => {
+      try {
+        await db.execute(sql`CREATE TABLE IF NOT EXISTS "backup_events" (
+          "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+          "actor_email" varchar(255),
+          "action" varchar(30),
+          "key" text,
+          "created_at" timestamp with time zone DEFAULT now()
+        )`);
+      } catch (err) {
+        // A transient failure must not poison the isolate: clear the
+        // guard so the next request retries.
+        backupEventsTable = null;
+        throw err;
+      }
+    })();
+  }
+  return backupEventsTable;
+}
+
 // The new `experience_entries` table (Experience page, PR #35) —
 // one river timeline weaving role entries (job at an organisation)
 // and project entries (project-basis engagement for a client, linked

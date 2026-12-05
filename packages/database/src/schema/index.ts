@@ -106,6 +106,7 @@ export * from "./system/settings";
 export * from "./system/audit-logs";
 export * from "./system/content-revisions";
 export * from "./system/website-integrations";
+export * from "./system/backup-events";
 
 export * from "./timeline/timeline-events";
 
