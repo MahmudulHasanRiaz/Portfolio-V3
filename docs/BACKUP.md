@@ -1,9 +1,29 @@
-# Database backup — Neon → R2 (daily, free-plan only)
+# Site backup — database + media + config (free-plan only)
 
-One pg_dump a day of the `portfolio` database, stored as a compressed
-custom-format archive in a private R2 bucket, keeping the last 30 days.
-The Neon free plan's restore window is only 6 hours — this is the real
-backup. Schedule: daily **21:00 UTC = 03:00 Asia/Dhaka** (off-peak).
+Full site backup has three parts, all in the private R2 bucket
+`portfolio-v3-backups` (never the public media bucket):
+
+1. **Database** — one pg_dump a day of the `portfolio` database,
+   stored as a compressed custom-format archive, keeping the last
+   30 days. The Neon free plan's restore window is only 6 hours —
+   this is the real backup. Schedule: daily **21:00 UTC = 03:00
+   Asia/Dhaka** (off-peak).
+2. **Media** — a weekly mirror of `portfolio-v3-media` into
+   `backups/media/` (`.github/workflows/backup-media.yml`, Sunday
+   21:00 UTC). Mirror semantics: a file deleted from media is
+   deleted from the backup on the next run — the backup protects
+   against bucket loss / corruption, not against "I deleted a file
+   last month". There is no versioned media history (R2 has no
+   versioning).
+3. **Config inventory** — `GET /api/admin/backups/config` (super_admin
+   only) exports the non-secret config: bucket names, schedules,
+   retention, table count. Worker secrets are never in it — they stay
+   in the Cloudflare dashboard (see "What is NOT backed up").
+
+Manage it all from the admin: **System → Backups**
+(`apps/admin/src/app/dashboard/backups/page.tsx`, super_admin only)
+— status card, list, download, delete, manual trigger, recent
+audit events. The API is `apps/api/src/routes/admin/backups.ts`.
 
 ## Route chosen: GitHub Actions + pg_dump
 
@@ -56,6 +76,53 @@ top of the public bucket would only add key management for no benefit.
      listed") — the dump is a valid, readable archive;
    - the `head-object` output — the object key, size and date in R2.
 
+6. **Media backup + manual trigger (after the management PR merges)**
+   — upload `.github/workflows/backup-media.yml` the same way as
+   step 4; give the backup R2 token Object Read on
+   `portfolio-v3-media`; and, if the admin's "Back up now" buttons
+   should dispatch the workflows themselves, add a fine-grained PAT
+   (actions:write, this repo only) as Worker secret
+   `GH_BACKUP_DISPATCH_TOKEN` on the `portfolio-v3-api` Worker.
+   Without it the buttons answer 503 and link out to Actions — the
+   scheduled backups keep working either way.
+
+## Backup management (admin → System → Backups)
+
+Super_admin only — dumps hold password hashes, emails, lead
+details and token hashes, so the API (`apps/api/src/routes/admin/
+backups.ts`) refuses every other role with 403, downloads stream
+through the Worker (never a public URL), and every download /
+delete / trigger is written to `backup_events` and shown as
+"Recent activity" on the page.
+
+- **Status card** — last DB backup, last media backup, next
+  scheduled DB backup. It turns red ("stale") when the newest DB
+  dump is older than 36 hours. GitHub's scheduler has landed up to
+  ~24h late (Dec 2026: +12h38m, +19h29m, +23h47m, +13h28m, +5h42m —
+  all success, none failed), so lateness is detected and shown
+  here instead of being fixed from inside the repo.
+- **Download** — streams the object as an attachment (rate-limited:
+  5 / 10 min / IP). A dump downloaded from here is the same file the
+  workflow uploaded; verify it with `pg_restore -l` before restoring.
+- **Delete** — one backup at a time, with a confirm dialog. The API
+  refuses to delete the only remaining DB dump (409, fail closed).
+- **Manual backup** — "Back up database now" / "Back up media now"
+  dispatch the workflow on GitHub Actions. They need a fine-grained
+  PAT as Worker secret `GH_BACKUP_DISPATCH_TOKEN` (actions:write,
+  this repo only); without it the button's request answers 503 and
+  the page links out to Actions instead. The token is never logged.
+- **Config inventory** — `GET /api/admin/backups/config`, also
+  linked from the page's footer text via the API (schedules,
+  retention, table count — no secrets, ever).
+- **API worker R2 scope** — the list/download/delete routes use the
+  API worker's R2 credentials (`R2_ACCESS_KEY_ID` /
+  `R2_SECRET_ACCESS_KEY`, bucket `R2_BACKUP_BUCKET`, default
+  `portfolio-v3-backups`). If that token is scoped to the media
+  bucket only, the page answers 502 with a plain message; widen the
+  token in Cloudflare (R2 → Manage R2 API Tokens) or set separate
+  `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY` Worker
+  secrets.
+
 ## What runs every day
 
 `.github/workflows/backup-db.yml` (schedule `0 21 * * *` UTC, plus manual
@@ -76,7 +143,24 @@ top of the public bucket would only add key management for no benefit.
 5. `scripts/backup/rotate.sh` — keeps the newest 30 objects under
    `backups/db/`, deletes the rest.
 
+## What runs every week
+
+`.github/workflows/backup-media.yml` (schedule `0 21 * * 0` UTC —
+Sunday 21:00, plus manual `workflow_dispatch`):
+
+1. `aws s3 sync s3://portfolio-v3-media s3://portfolio-v3-backups/backups/media/ --delete`
+   (R2 → R2, same account; incremental after the first run).
+2. A verify step lists both buckets' object counts + total sizes so
+   the run log shows the mirror actually matches.
+
+Setup (same web-UI upload as the DB workflow — the App cannot push
+workflow files): paste the file via repo → Actions → New workflow,
+commit to `main`, and give the backup R2 token Object Read on
+`portfolio-v3-media` (the DB token alone cannot read media).
+
 ## Restore
+
+### Database
 
 Into a **fresh** database (a new Neon branch is the normal target —
 never restore over production unless you mean to replace its data):
@@ -98,22 +182,37 @@ branch from the production branch (or empty), copy its direct connection
 string, pass it as the target. The branch starts empty; the restore
 recreates all 94 tables and their data.
 
+### Media (sync back)
+
+The media backup is a mirror, so restoring is a sync in the other
+direction — run it from a machine with the backup R2 token, and
+double-check the direction before pressing enter (`--delete` here
+deletes media files that are NOT in the backup):
+
+```bash
+aws s3 sync s3://portfolio-v3-backups/backups/media/ s3://portfolio-v3-media \
+  --endpoint-url https://b5c9281cd6a0b13348413d683a2bcc31.r2.cloudflarestorage.com \
+  --delete --dryrun   # remove --dryrun only when the listing looks right
+```
+
 ## Cost
 
 - Neon: ~0.06 CU-hours/month (free allowance is 100). Negligible.
-- GitHub Actions: ~2–4 minutes/day. Free on a public repo; inside the
+- GitHub Actions: ~2–4 minutes/day for the DB backup, plus a few
+  minutes a week for the media sync. Free on a public repo; inside the
   2,000 free minutes/month if the repo ever goes private.
 - R2: one dump is a few hundred KB at most (content-only DB; media
   lives in R2 already). 30 days of dumps is a few MB — far under any
-  free allowance.
+  free allowance. The media mirror doubles media storage (one extra
+  copy) and costs one listing + one copy per changed file per week.
 
 ## What is NOT backed up
 
-- **Media** (images, PDFs) — already lives in R2 (`portfolio-v3-media`),
-  which is the durable store; a second copy is out of scope.
 - **Code** — in git (GitHub).
 - **Worker secrets** (DATABASE_URL, tokens) — in the Cloudflare
-  dashboard, not in the database.
+  dashboard, not in the database. Keep the checklist in
+  `GET /api/admin/backups/config` (bucket names, schedules) and
+  re-enter secrets from the dashboard if a Worker is ever recreated.
 
 ## Failure modes
 
