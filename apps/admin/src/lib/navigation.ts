@@ -34,6 +34,7 @@ import {
   User,
   Clock,
   Bell,
+  DatabaseBackup,
 } from "lucide-react";
 
 export interface NavItem {
@@ -186,6 +187,12 @@ export const navigation: NavItem[] = [
         { title: "Statistics", href: "/dashboard/system/search/statistics", icon: BarChart3 },
       ] },
       { title: "Cron", href: "/dashboard/cron", icon: Clock },
+      {
+        title: "Backups",
+        href: "/dashboard/backups",
+        icon: DatabaseBackup,
+        roles: ["super_admin"],
+      },
       { title: "Users", href: "/dashboard/users", icon: Users },
     ],
   },

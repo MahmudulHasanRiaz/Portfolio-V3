@@ -33,6 +33,7 @@ import timelineRoutes from "./timeline";
 import contentTaxonomyRoutes from "./content-taxonomy";
 import seoRoutes from "./seo";
 import portalRoutes from "./portal";
+import backupsRoutes from "./backups";
 
 type Env = {
   Bindings: {
@@ -74,5 +75,6 @@ app.route("/timeline-events", timelineRoutes);
 app.route("/content-taxonomy", contentTaxonomyRoutes);
 app.route("/seo", seoRoutes);
 app.route("/portal", portalRoutes);
+app.route("/backups", backupsRoutes);
 
 export default app;
