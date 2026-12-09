@@ -1,0 +1,86 @@
+# Backup — weekly media bucket mirror to the private backups bucket.
+#
+# Route: GitHub Actions + `aws s3 sync` (R2 → R2, same account).
+# The media bucket `portfolio-v3-media` is the site's only copy of
+# every uploaded image / file — the daily DB backup does NOT cover
+# it. This workflow mirrors it into `portfolio-v3-backups` once a
+# week, so a lost or corrupted media bucket can be synced back.
+#
+# Schedule: weekly, Sunday 21:00 UTC = Monday 03:00 Asia/Dhaka
+# (off-peak, the day after the week's uploads settle).
+#
+# Mirror semantics (read before restoring): `aws s3 sync --delete`
+# makes the backup an exact mirror of the media bucket — a file
+# deleted from media is deleted from the backup on the next run.
+# There is NO versioned media history here (R2 has no versioning);
+# the backup protects against bucket loss / corruption, not against
+# "I deleted a file last month and want it back". The DB dumps keep
+# their own 30-day retention (scripts/backup/rotate.sh); media has
+# no retention step — the mirror IS the retention.
+#
+# Secrets (repo Settings → Secrets and variables → Actions):
+#   R2_BACKUP_ACCESS_KEY_ID / R2_BACKUP_SECRET_ACCESS_KEY — the SAME
+#     token the DB backup uses, but it ALSO needs Object Read on
+#     `portfolio-v3-media` (Cloudflare dashboard → R2 → Manage R2 API
+#     Tokens → edit the token → add read permission for the media
+#     bucket). Without that read, the sync fails with AccessDenied.
+# The Cloudflare account ID is hardcoded below (not a secret — deploy.yml
+# does the same).
+#
+# NOTE: workflow files cannot be pushed via the GitHub API (the App lacks
+# the workflows permission) — this file is uploaded through the GitHub web
+# UI (browser): repo → Actions → New workflow → "set up a workflow
+# yourself", paste the file, commit to `main`. Do not expect it to
+# arrive via a snapshot push.
+name: Backup — Media to R2
+
+on:
+  schedule:
+    # Weekly, Sunday 21:00 UTC = Monday 03:00 Asia/Dhaka.
+    - cron: "0 21 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-media
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Sync media bucket to backups bucket
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_MEDIA_BUCKET: portfolio-v3-media
+      R2_BACKUP_BUCKET: portfolio-v3-backups
+      R2_PREFIX: backups/media
+      R2_ACCOUNT_ID: b5c9281cd6a0b13348413d683a2bcc31
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+    steps:
+      - name: Mirror the media bucket into the backups bucket
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          # --delete = exact mirror: files deleted from media are
+          # deleted from the backup too (see the header comment).
+          # --no-progress keeps the log readable on large buckets.
+          aws s3 sync "s3://$R2_MEDIA_BUCKET" \
+            "s3://$R2_BACKUP_BUCKET/$R2_PREFIX" \
+            --endpoint-url "$ENDPOINT" --delete --no-progress
+          echo "Mirror complete."
+
+      - name: Verify the mirror (object count + total size)
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          echo "Media bucket:"
+          aws s3 ls "s3://$R2_MEDIA_BUCKET" --endpoint-url "$ENDPOINT" \
+            --recursive --summarize | tail -2
+          echo "Backup mirror:"
+          aws s3 ls "s3://$R2_BACKUP_BUCKET/$R2_PREFIX" \
+            --endpoint-url "$ENDPOINT" --recursive --summarize | tail -2
