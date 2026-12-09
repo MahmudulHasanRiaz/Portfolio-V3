@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Card, CardContent, Badge } from "@repo/ui";
+import { Button, Card, CardContent, Badge, ListRowSkeleton } from "@repo/ui";
 import Link from "next/link";
 import { Plus, Edit, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -58,7 +58,19 @@ export function EducationList() {
     }
   }
 
-  if (loading) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) {
+    return (
+      <div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <h1 style={{ fontSize: 24, fontWeight: 700, color: "var(--text-primary)" }}>Education</h1>
+          <Link href="/dashboard/education/new">
+            <Button><Plus size={16} style={{ marginRight: 6 }} />New Entry</Button>
+          </Link>
+        </div>
+        <ListRowSkeleton rows={5} />
+      </div>
+    );
+  }
 
   return (
     <div>

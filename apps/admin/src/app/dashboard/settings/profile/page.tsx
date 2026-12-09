@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Input, Textarea } from "@repo/ui";
+import { Button, FormSkeleton, Input, Textarea } from "@repo/ui";
 import Link from "next/link";
 import {
   getProfile,
@@ -190,7 +190,7 @@ export default function ProfileSettingsPage() {
       </p>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading…</p>
+        <FormSkeleton />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {loadError && <p style={{ fontSize: 14, color: "var(--accent-danger)" }}>{loadError}</p>}

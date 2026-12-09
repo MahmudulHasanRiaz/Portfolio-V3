@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@repo/ui";
+import { Button, DetailSkeleton } from "@repo/ui";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DirectoryForm } from "@/components/directory-form";
@@ -143,7 +143,7 @@ export function DirectoryEditPage({
     }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
   if (error && !initial) {
     return (
       <div>

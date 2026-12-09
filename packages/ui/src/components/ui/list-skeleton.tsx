@@ -165,5 +165,25 @@ function TableSkeleton({ columns = 6, rows = 8 }: { columns?: number; rows?: num
   );
 }
 
-export { ListRowSkeleton, StatCardSkeleton, DetailSkeleton, StatGridSkeleton, TableSkeleton };
+/** Skeleton for a settings form (label + input + hint per field, same
+ *  20px stack gap as the real forms). The page title/intro stay
+ *  visible above; only the form area waits. */
+function FormSkeleton({ fields = 4 }: { fields?: number }) {
+  return (
+    <div
+      style={{ display: "flex", flexDirection: "column", gap: 20 }}
+      aria-hidden="true"
+    >
+      {Array.from({ length: fields }).map((_, i) => (
+        <div key={i}>
+          <Skeleton style={{ width: 120, height: 13, marginBottom: 6 }} />
+          <Skeleton style={{ width: "100%", height: 38, borderRadius: 8 }} />
+          <Skeleton style={{ width: "60%", height: 12, marginTop: 6 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export { ListRowSkeleton, StatCardSkeleton, DetailSkeleton, StatGridSkeleton, TableSkeleton, FormSkeleton };
 export type { ListRowSkeletonProps };

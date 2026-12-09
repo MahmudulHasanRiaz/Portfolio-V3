@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@repo/auth";
+import { Skeleton } from "@repo/ui";
 
 /**
  * Admin sign-in — compact Clerk-style card.
@@ -430,7 +431,21 @@ export default function LoginForm() {
   return (
     <Suspense
       fallback={
-        <div style={{ padding: 40, textAlign: "center" }}>Loading...</div>
+        <div style={s.container}>
+          <div style={s.card} aria-hidden="true">
+            <div style={s.brand}>
+              <Skeleton style={{ width: 40, height: 40, borderRadius: 10 }} />
+              <Skeleton style={{ width: 120, height: 20, marginTop: 12 }} />
+              <Skeleton style={{ width: 180, height: 13, marginTop: 6 }} />
+            </div>
+            <Skeleton style={{ width: "100%", height: 40, borderRadius: 10, marginBottom: 12 }} />
+            <Skeleton style={{ width: "100%", height: 40, borderRadius: 10, marginBottom: 12 }} />
+            <Skeleton style={{ width: "100%", height: 40, borderRadius: 10 }} />
+            <div style={{ textAlign: "center", marginTop: 16 }}>
+              <Skeleton style={{ width: 140, height: 12, margin: "0 auto" }} />
+            </div>
+          </div>
+        </div>
       }
     >
       <LoginFormInner />

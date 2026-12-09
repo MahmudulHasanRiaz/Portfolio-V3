@@ -20,6 +20,7 @@ export {
   DetailSkeleton,
   StatGridSkeleton,
   TableSkeleton,
+  FormSkeleton,
 } from "./components/ui/list-skeleton";
 
 // Card

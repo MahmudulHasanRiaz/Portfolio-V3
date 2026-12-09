@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@repo/ui";
+import { Button, FormSkeleton } from "@repo/ui";
 import Link from "next/link";
 
 /**
@@ -68,7 +68,7 @@ export default function SearchIndexingSettingsPage() {
       </p>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading…</p>
+        <FormSkeleton />
       ) : (
         <div
           style={{
