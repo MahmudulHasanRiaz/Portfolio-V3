@@ -60,7 +60,14 @@ export const auth = betterAuth({
     },
   },
   verification: { modelName: "ba_verification" },
-  emailAndPassword: { enabled: true },
+  // Public self-registration is CLOSED (B-C1): this instance is not on
+  // any request path (the admin validates sessions through Hono), but
+  // the flag is set here too so the admin instance can never mint an
+  // account either. The Hono instance keeps sign-up enabled internally
+  // — the portal's setup / legacy-migration login delegates to its
+  // handler directly — and is gated at the Hono route layer instead
+  // (apps/api/src/routes/auth.ts rejects external /sign-up/* calls).
+  emailAndPassword: { enabled: true, disableSignUp: true },
   // Only providers with both env halves are registered; an absent env
   // pair means "not configured", exactly like an unconfigured provider
   // in Settings on the Hono side.

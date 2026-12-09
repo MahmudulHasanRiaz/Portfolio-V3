@@ -74,6 +74,23 @@ app.get("/user/roles", async (c) => {
   }
 });
 
+// Public self-registration is CLOSED (B-C1). Email/password sign-up
+// is only ever created server-side by the portal (setup + legacy
+// login migration), which calls the Better Auth handler directly via
+// delegateToBetterAuth and never passes through this router — so this
+// gate cannot break it. Any external sign-up attempt is rejected here
+// with a fixed message, before Better Auth ever sees it. Social
+// sign-up was already closed (disableImplicitSignUp on both providers).
+// Must stay registered BEFORE the catch-all below: Hono matches routes
+// in registration order, and the catch-all would otherwise forward
+// sign-up to Better Auth first.
+app.all("/sign-up", (c) =>
+  c.json({ error: "Sign-up is disabled" }, 403),
+);
+app.all("/sign-up/*", (c) =>
+  c.json({ error: "Sign-up is disabled" }, 403),
+);
+
 // Full Better Auth handler — the equivalent of the Next.js
 // /api/auth/[...all] route (sign-in, sign-up, session, sign-out, ...).
 // Registered AFTER /user/roles so the explicit roles route is matched

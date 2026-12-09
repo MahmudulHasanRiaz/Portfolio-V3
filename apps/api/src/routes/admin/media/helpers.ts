@@ -436,11 +436,8 @@ export async function authorizeByEmailNeon(
       ...new Set(roleRows.map((r) => slugifyRoleName(r.roleName))),
     ];
     if (!requiredRoles.some((r) => roleSlugs.includes(r))) {
-      throw new ForbiddenError(
-        `Required role: ${requiredRoles.join(" or ")}. Actual: ${
-          roleSlugs.join(", ") || "none"
-        }`,
-      );
+      // Fixed string only — never echo the caller's actual roles (B-L8).
+      throw new ForbiddenError("Forbidden");
     }
   }
   return user;
