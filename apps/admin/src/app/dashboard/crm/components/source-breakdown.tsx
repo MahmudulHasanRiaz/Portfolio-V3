@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
+import { Card, CardContent, CardHeader, CardTitle, Skeleton } from "@repo/ui";
 
 const SOURCE_LABELS: Record<string, string> = {
   contact_form: "Contact Form",
@@ -40,6 +40,8 @@ export function SourceBreakdown() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Streaming (Phase 2): source-row skeletons matching the real rows
+  // (label + count, 6px progress track) instead of "Loading...".
   if (loading) {
     return (
       <Card>
@@ -47,7 +49,19 @@ export function SourceBreakdown() {
           <CardTitle>Lead Sources</CardTitle>
         </CardHeader>
         <CardContent>
-          <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Loading...</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-hidden="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                  <Skeleton style={{ width: 100, height: 13 }} />
+                  <Skeleton style={{ width: 48, height: 13 }} />
+                </div>
+                <div style={{ height: 6, backgroundColor: "var(--bg-muted)", borderRadius: 3, overflow: "hidden" }}>
+                  <Skeleton style={{ height: "100%", width: `${60 - i * 12}%`, borderRadius: 3 }} />
+                </div>
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
     );

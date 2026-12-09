@@ -1,4 +1,5 @@
-import { Card, CardContent, Badge, Button, Input } from "@repo/ui";
+import { Suspense } from "react";
+import { Card, CardContent, Badge, Button, Input, ListRowSkeleton } from "@repo/ui";
 import Link from "next/link";
 import { Plus, Edit } from "lucide-react";
 import {
@@ -92,7 +93,27 @@ function RowCard({
   );
 }
 
-export async function DirectoryList({
+// Streaming (Phase 2): the shell (title, New button, search form)
+// renders immediately; only the rows wait on the directory fetch,
+// behind a layout-matched row skeleton. Previously the whole page —
+// header included — awaited the fetch.
+export function DirectoryList({
+  entity,
+  search,
+}: {
+  entity: DirectoryEntity;
+  search: string;
+}) {
+  return (
+    <DirectoryShell entity={entity} search={search}>
+      <Suspense fallback={<ListRowSkeleton rows={8} thumb={entity === "clients"} />}>
+        <DirectoryRows entity={entity} search={search} />
+      </Suspense>
+    </DirectoryShell>
+  );
+}
+
+async function DirectoryRows({
   entity,
   search,
 }: {
@@ -104,7 +125,7 @@ export async function DirectoryList({
   if (entity === "platforms") {
     const rows = await listPlatforms({ search });
     return (
-      <DirectoryShell entity={entity} search={search}>
+      <>
         {rows.map((row: PlatformRow) => (
           <RowCard
             key={row.id}
@@ -119,14 +140,14 @@ export async function DirectoryList({
           />
         ))}
         {rows.length === 0 && <EmptyState singular={meta.singular} />}
-      </DirectoryShell>
+      </>
     );
   }
 
   if (entity === "technologies") {
     const rows = await listTechnologies({ search });
     return (
-      <DirectoryShell entity={entity} search={search}>
+      <>
         {rows.map((row: TechnologyRow) => (
           <RowCard
             key={row.id}
@@ -140,13 +161,13 @@ export async function DirectoryList({
           />
         ))}
         {rows.length === 0 && <EmptyState singular={meta.singular} />}
-      </DirectoryShell>
+      </>
     );
   }
 
   const rows = await listClients({ search });
   return (
-    <DirectoryShell entity={entity} search={search}>
+    <>
       {rows.map((row: ClientRow) => (
         <RowCard
           key={row.id}
@@ -159,7 +180,7 @@ export async function DirectoryList({
         />
       ))}
       {rows.length === 0 && <EmptyState singular={meta.singular} />}
-    </DirectoryShell>
+    </>
   );
 }
 

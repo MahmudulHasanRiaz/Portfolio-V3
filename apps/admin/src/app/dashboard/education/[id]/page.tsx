@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button } from "@repo/ui";
+import { DetailSkeleton, Button } from "@repo/ui";
 import { useRouter, useParams } from "next/navigation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EducationForm } from "@/components/education-form";
@@ -45,7 +45,7 @@ export default function EditEducationEntryPage() {
     }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
 
   return (
     <div>

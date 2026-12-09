@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Input, Card, CardContent, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@repo/ui";
+import { ListRowSkeleton, Button, Input, Card, CardContent, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@repo/ui";
 import { listSynonyms, createSynonym, updateSynonym, deleteSynonym } from "@/actions/search";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Plus, Edit, Trash2, Search } from "lucide-react";
@@ -79,7 +79,7 @@ export default function SearchManagementPage() {
         </Dialog>
       </div>
 
-      {loading ? <div style={{ color: "var(--text-muted)" }}>Loading...</div> : (
+      {loading ? <ListRowSkeleton rows={6} /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {synonyms.length === 0 && (
             <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>

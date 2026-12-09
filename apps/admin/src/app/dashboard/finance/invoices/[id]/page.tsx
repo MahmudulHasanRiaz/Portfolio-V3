@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Card, CardContent } from "@repo/ui";
 import { ArrowLeft, FileText, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -157,7 +157,7 @@ export default function FinanceInvoiceDetailPage() {
     setActionLoading(false);
   };
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!invoice) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>{error || "Invoice not found"}</div>;
 
   const isForeign = (invoice.currency ?? "BDT").toUpperCase() !== "BDT";

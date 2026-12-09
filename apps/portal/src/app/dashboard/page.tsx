@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle, Badge } from "@repo/ui";
+import { Card, CardContent, CardHeader, CardTitle, Badge, StatCardSkeleton, ListRowSkeleton } from "@repo/ui";
 import { FolderKanban, FileCheck, FileText } from "lucide-react";
 import Link from "next/link";
 
@@ -49,52 +49,66 @@ export default function PortalDashboardPage() {
       .catch(() => {});
   }, []);
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading dashboard...</div>;
-
+  // Streaming (Phase 2): the title, stat cards and Recent Projects card
+  // render immediately as layout-matched skeletons while the three
+  // fetches resolve, instead of a bare "Loading dashboard..." line.
+  // The counts still come from the same three fetches — no new API.
   return (
     <div>
       <h1 style={{ fontSize: 24, fontWeight: 700, color: "var(--text-primary)", marginBottom: 24 }}>Dashboard</h1>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16, marginBottom: 32 }}>
-        <Card>
-          <CardContent style={{ display: "flex", alignItems: "center", gap: 16, padding: 20 }}>
-            <div style={{ padding: 12, borderRadius: 12, backgroundColor: "var(--muted)" }}>
-              <FolderKanban size={24} style={{ color: "var(--text-primary)" }} />
-            </div>
-            <div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-primary)" }}>{data?.activeProjects ?? 0}</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Active Projects</div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent style={{ display: "flex", alignItems: "center", gap: 16, padding: 20 }}>
-            <div style={{ padding: 12, borderRadius: 12, backgroundColor: "var(--muted)" }}>
-              <FileCheck size={24} style={{ color: "var(--text-primary)" }} />
-            </div>
-            <div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-primary)" }}>{data?.pendingDeliverables ?? 0}</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Pending Deliverables</div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent style={{ display: "flex", alignItems: "center", gap: 16, padding: 20 }}>
-            <div style={{ padding: 12, borderRadius: 12, backgroundColor: "var(--muted)" }}>
-              <FileText size={24} style={{ color: "var(--text-primary)" }} />
-            </div>
-            <div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-primary)" }}>{data?.openProposals ?? 0}</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Open Proposals</div>
-            </div>
-          </CardContent>
-        </Card>
+        {loading ? (
+          <>
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+          </>
+        ) : (
+          <>
+            <Card>
+              <CardContent style={{ display: "flex", alignItems: "center", gap: 16, padding: 20 }}>
+                <div style={{ padding: 12, borderRadius: 12, backgroundColor: "var(--muted)" }}>
+                  <FolderKanban size={24} style={{ color: "var(--text-primary)" }} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-primary)" }}>{data?.activeProjects ?? 0}</div>
+                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Active Projects</div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent style={{ display: "flex", alignItems: "center", gap: 16, padding: 20 }}>
+                <div style={{ padding: 12, borderRadius: 12, backgroundColor: "var(--muted)" }}>
+                  <FileCheck size={24} style={{ color: "var(--text-primary)" }} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-primary)" }}>{data?.pendingDeliverables ?? 0}</div>
+                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Pending Deliverables</div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent style={{ display: "flex", alignItems: "center", gap: 16, padding: 20 }}>
+                <div style={{ padding: 12, borderRadius: 12, backgroundColor: "var(--muted)" }}>
+                  <FileText size={24} style={{ color: "var(--text-primary)" }} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 28, fontWeight: 700, color: "var(--text-primary)" }}>{data?.openProposals ?? 0}</div>
+                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Open Proposals</div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </div>
 
       <Card>
         <CardHeader><CardTitle>Recent Projects</CardTitle></CardHeader>
         <CardContent>
-          {!data?.recentProjects || data.recentProjects.length === 0 ? (
+          {loading ? (
+            <ListRowSkeleton rows={5} />
+          ) : !data?.recentProjects || data.recentProjects.length === 0 ? (
             <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>No projects yet</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

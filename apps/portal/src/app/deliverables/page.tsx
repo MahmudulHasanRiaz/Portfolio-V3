@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, Badge } from "@repo/ui";
+import { Card, CardContent, Badge, ListRowSkeleton } from "@repo/ui";
 import Link from "next/link";
 
 interface Deliverable {
@@ -42,7 +42,7 @@ export default function PortalDeliverablesListPage() {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={6} />
       ) : data.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No deliverables found</div>
       ) : (

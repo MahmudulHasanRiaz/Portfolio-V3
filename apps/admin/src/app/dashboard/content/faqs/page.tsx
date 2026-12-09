@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Input, Textarea, Card, CardContent, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@repo/ui";
+import { ListRowSkeleton, Button, Input, Textarea, Card, CardContent, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@repo/ui";
 import { listFAQs, createFAQ, updateFAQ, deleteFAQ } from "@/actions/content";
 import { Plus, Edit, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -73,7 +73,7 @@ export default function FAQsPage() {
       </div>
 
       {error && <div style={{ color: "var(--destructive)", fontSize: 14, marginBottom: 12 }}>{error}</div>}
-      {loading ? <div style={{ color: "var(--text-muted)" }}>Loading...</div> : (
+      {loading ? <ListRowSkeleton rows={6} /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {faqs.length === 0 && <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No FAQs yet</div>}
           {faqs.map((faq) => (

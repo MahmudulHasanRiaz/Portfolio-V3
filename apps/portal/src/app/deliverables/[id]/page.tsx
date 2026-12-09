@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
+import { Button, Badge, Card, CardContent, CardHeader, CardTitle, DetailSkeleton } from "@repo/ui";
 import { ArrowLeft, Download, Send } from "lucide-react";
 
 interface Deliverable {
@@ -52,7 +52,7 @@ export default function PortalDeliverableDetailPage() {
     }
   }
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!deliverable) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Deliverable not found</div>;
 
   return (

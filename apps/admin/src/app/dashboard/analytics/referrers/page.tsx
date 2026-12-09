@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TableSkeleton } from "@repo/ui";
 
 interface TopReferrer {
   referrer: string;
@@ -39,7 +40,7 @@ export default function ReferrersPage() {
       </div>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading...</p>
+        <TableSkeleton columns={4} />
       ) : data.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>No data yet. Start tracking to see results.</p>
       ) : (

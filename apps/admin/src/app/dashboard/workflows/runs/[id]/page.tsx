@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Card, CardContent } from "@repo/ui";
 import { ArrowLeft, X } from "lucide-react";
 
 interface WorkflowLog {
@@ -81,7 +81,7 @@ export default function RunDetailPage() {
   };
 
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+    return <DetailSkeleton />;
   }
 
   if (!run) {

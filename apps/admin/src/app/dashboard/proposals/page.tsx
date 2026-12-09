@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Button, Input, Badge,
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+  TableSkeleton,
 } from "@repo/ui";
 import { Plus, Trash2, ExternalLink } from "lucide-react";
 import Link from "next/link";
@@ -201,7 +202,7 @@ export default function ProposalDocumentsPage() {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <TableSkeleton columns={6} />
       ) : !data || data.documents.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No proposal documents found</div>
       ) : (

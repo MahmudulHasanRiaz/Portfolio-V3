@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import { ArrowLeft, RefreshCw, XCircle, Copy } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
@@ -84,7 +84,7 @@ export default function PortalSessionDetailPage() {
     }
   }
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!session) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Session not found</div>;
 
   const msgBg = messageType === "success" ? "var(--success)" : "var(--destructive)";

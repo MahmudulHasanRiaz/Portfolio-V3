@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Card, CardContent, Badge, Input, Textarea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
+import { ListRowSkeleton, Button, Card, CardContent, Badge, Input, Textarea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
 import { ExternalLink, Calendar, Plus, Trash2, Edit2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
@@ -116,7 +116,7 @@ export function VentureMedia({ ventureId }: Props) {
   };
 
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Loading...</div>;
+    return <ListRowSkeleton rows={4} />;
   }
 
   return (

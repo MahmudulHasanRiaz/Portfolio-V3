@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, Textarea } from "@repo/ui";
+import { Button, Badge, Card, CardContent, Textarea, DetailSkeleton } from "@repo/ui";
 import { ArrowLeft, CheckCircle, XCircle, FileText } from "lucide-react";
 
 interface Proposal {
@@ -75,7 +75,7 @@ export default function PortalProposalDetailPage() {
     }
   }
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!proposal) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Proposal not found</div>;
 
   return (

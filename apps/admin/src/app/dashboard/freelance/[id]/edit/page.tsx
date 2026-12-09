@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { Button, Input, Textarea, Card, CardContent } from "@repo/ui";
+import { DetailSkeleton, Button, Input, Textarea, Card, CardContent } from "@repo/ui";
 import { ArrowLeft, Save } from "lucide-react";
 
 interface LeadOption {
@@ -71,7 +71,7 @@ export default function EditFreelanceProjectPage() {
     } finally { setLoading(false); }
   }
 
-  if (fetching) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
 
   return (
     <div style={{ maxWidth: 800 }}>

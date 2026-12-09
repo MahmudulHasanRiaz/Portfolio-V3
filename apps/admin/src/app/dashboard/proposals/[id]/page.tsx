@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, Textarea } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Card, CardContent, Textarea } from "@repo/ui";
 import { ArrowLeft, CheckCircle, XCircle, Send, FileText, Copy, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -175,7 +175,7 @@ export default function ProposalDocumentDetailPage() {
     else setActionLoading(false);
   };
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!doc) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>{error || "Proposal document not found"}</div>;
 
   const isDraft = doc.status === "draft";

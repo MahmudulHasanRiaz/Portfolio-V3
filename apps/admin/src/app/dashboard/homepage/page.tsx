@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Button, Card, CardContent, Badge, Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
+import { DetailSkeleton, Button, Card, CardContent, Badge, Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
 import { Eye, EyeOff, ArrowUp, ArrowDown, Save, History, RotateCcw } from "lucide-react";
 import SectionEditor from "./components/section-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -103,7 +103,7 @@ export default function HomepagePage() {
     setRestoring(false);
   }
 
-  if (loading) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
 
   return (
     <div>

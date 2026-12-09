@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Input, Textarea, Badge } from "@repo/ui";
+import { DetailSkeleton, Button, Input, Textarea, Badge } from "@repo/ui";
 import { getContentById, updateContent, transitionContent, deleteContent } from "@/actions/content";
 import { useRouter, useParams } from "next/navigation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -93,7 +93,7 @@ export default function EditBlogPost() {
     }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
 
   return (
     <div style={{ maxWidth: 800 }}>

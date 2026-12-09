@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, Badge } from "@repo/ui";
+import { Card, CardContent, Badge, ListRowSkeleton } from "@repo/ui";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 
@@ -26,7 +26,7 @@ export default function PortalProposalsListPage() {
       <h1 style={{ fontSize: 24, fontWeight: 700, color: "var(--text-primary)", marginBottom: 24 }}>Proposals</h1>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={6} />
       ) : proposals.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>
           <FileText size={48} style={{ marginBottom: 12, opacity: 0.3 }} />

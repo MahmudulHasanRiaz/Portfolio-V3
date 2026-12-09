@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent } from "@repo/ui";
+import { StatGridSkeleton, Card, CardContent } from "@repo/ui";
 import Link from "next/link";
 
 interface Summary {
@@ -77,7 +77,7 @@ export default function AnalyticsOverview() {
       </div>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading...</p>
+        <StatGridSkeleton cards={5} />
       ) : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 16, marginBottom: 24 }}>

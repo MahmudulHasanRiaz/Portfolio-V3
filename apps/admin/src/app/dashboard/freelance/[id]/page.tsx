@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, CardHeader, CardTitle, Tabs, TabsList, TabsTrigger, TabsContent } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Card, CardContent, CardHeader, CardTitle, Tabs, TabsList, TabsTrigger, TabsContent } from "@repo/ui";
 import { ArrowLeft, Edit, Trash2, Plus } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -166,7 +166,7 @@ export default function FreelanceProjectDetailPage() {
     }
   }
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
 
   if (!project) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Project not found</div>;
 

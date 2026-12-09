@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, Tabs, TabsList, TabsTrigger, TabsContent } from "@repo/ui";
+import { Button, Badge, Card, CardContent, Tabs, TabsList, TabsTrigger, TabsContent, DetailSkeleton } from "@repo/ui";
 import { ArrowLeft, Calendar, DollarSign } from "lucide-react";
 import Link from "next/link";
 
@@ -41,7 +41,7 @@ export default function PortalProjectDetailPage() {
       .finally(() => setLoading(false));
   }, [params.id]);
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading project...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!project) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Project not found</div>;
 
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Input, Textarea, Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
+import { DetailSkeleton, Button, Input, Textarea, Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
 import { getContentById, transitionContent, updateContent } from "@/actions/content";
 import { useRouter, useParams } from "next/navigation";
 
@@ -40,7 +40,7 @@ export default function EditPage() {
     finally { setLoading(false); }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
   return (
     <div style={{ maxWidth: 800 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>

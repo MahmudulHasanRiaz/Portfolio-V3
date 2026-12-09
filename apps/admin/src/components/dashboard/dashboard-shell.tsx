@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DashboardSidebar } from "./sidebar";
 import { DashboardHeader } from "./header";
 import { CommandPalette } from "./command-palette";
+import { ShellSkeleton } from "./skeletons";
 import { useSession } from "@/components/providers/session-provider";
 
 export function DashboardShell({ children, siteHost }: { children: React.ReactNode; siteHost: string }) {
@@ -30,20 +31,14 @@ export function DashboardShell({ children, siteHost }: { children: React.ReactNo
     fetchRoles();
   }, [session]);
 
+  // While the session is still resolving, paint a layout-matched shell
+  // skeleton (sidebar + topbar + content) instead of a blank screen with
+  // a bare "Loading..." — on a cold Hono/Neon wake the get-session call
+  // can take seconds, and the whole dashboard used to be blank until it
+  // answered. The session provider itself is untouched (its PR #75
+  // retries still run in the background); only this render changes.
   if (isLoading) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          height: "100vh",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "var(--text-muted)",
-        }}
-      >
-        Loading...
-      </div>
-    );
+    return <ShellSkeleton />;
   }
 
   return (

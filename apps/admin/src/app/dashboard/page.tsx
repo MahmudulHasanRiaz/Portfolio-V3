@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import {
   Calendar,
   FolderKanban,
@@ -10,11 +11,22 @@ import {
 import { getServerSession } from "@/lib/get-server-session";
 import { listContent } from "@/actions/content";
 import { getActiveLeadCount, getOpenInvoiceCount } from "@/actions/dashboard";
+import { KpiCardSkeleton } from "@/components/dashboard/skeletons";
 
 // Live counts + session are per-request: this page must not be statically
 // prerendered at build time (prerendering would throw "Authentication
 // required" from listContent, which needs a session).
 export const dynamic = "force-dynamic";
+
+// Streaming (Phase 2): the shell — title, subtitle, quick actions —
+// renders immediately, and each live KPI card streams in behind a
+// layout-matched skeleton as its own source resolves. Previously the
+// page awaited the session + all four counts in one Promise.all before
+// ANY HTML was sent, so a slow source (cold Hono/Neon wake) blanked the
+// whole dashboard. Each widget fetches independently (see the
+// 2026-10-28 outage note on the safe helpers below) and is wrapped in
+// its own <Suspense> boundary, so one slow/failing source delays only
+// its own card.
 
 // Each widget count is fetched INDEPENDENTLY. Previously all four counts
 // ran in a single Promise.all, so ONE failing source rejected the whole
@@ -58,6 +70,85 @@ async function safeOpenInvoiceCount(): Promise<number> {
   }
 }
 
+const cardStyle: React.CSSProperties = {
+  padding: 18,
+  borderRadius: 14,
+  border: "1px solid var(--border)",
+  backgroundColor: "var(--surface, var(--bg-card, var(--bg-primary)))",
+  boxShadow: "var(--shadow-sm, 0 1px 2px rgba(16, 22, 19, 0.05))",
+};
+
+function KpiCard({
+  label,
+  value,
+  foot,
+  href,
+  icon: Icon,
+}: {
+  label: string;
+  value: string;
+  foot: string;
+  href: string | null;
+  icon: React.ComponentType<{ size?: number | string }>;
+}) {
+  // Icons + foot lines are display-only: values still come from the live
+  // sources above. No delta pills and no sparklines — no delta/sparkline
+  // data exists for these widgets, and none is invented.
+  const body = (
+    <>
+      <div
+        style={{
+          width: 38,
+          height: 38,
+          borderRadius: 10,
+          backgroundColor: "var(--accent-soft, var(--bg-active))",
+          color: "var(--accent-ink, var(--brand))",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 14,
+        }}
+      >
+        <Icon size={19} />
+      </div>
+      <div
+        style={{
+          fontSize: 12.5,
+          fontWeight: 700,
+          color: "var(--text-muted)",
+          marginBottom: 4,
+        }}
+      >
+        {label}
+      </div>
+      <div
+        style={{
+          fontSize: 29,
+          fontWeight: 800,
+          lineHeight: 1.15,
+          letterSpacing: "-0.02em",
+          color: "var(--text-primary)",
+        }}
+      >
+        {value}
+      </div>
+      <div style={{ fontSize: 12.3, color: "var(--text-muted)", marginTop: 6 }}>
+        {foot}
+      </div>
+    </>
+  );
+  return href ? (
+    <Link
+      href={href}
+      style={{ ...cardStyle, display: "block", textDecoration: "none" }}
+    >
+      {body}
+    </Link>
+  ) : (
+    <div style={cardStyle}>{body}</div>
+  );
+}
+
 // Widget counts come from the dashboard's EXISTING data sources — no new
 // API routes. Definitions:
 // - Total Projects: all content items of type "projects" (any status).
@@ -74,33 +165,68 @@ async function safeOpenInvoiceCount(): Promise<number> {
 //   events module was never built and artist_events has no queries), so
 //   those two widgets stay exactly as they were. Do not read numbers
 //   into them — they are placeholders until their modules exist.
-export default async function DashboardHome() {
+async function ProjectsWidget() {
+  const count = await safeContentCount("projects");
+  return (
+    <KpiCard
+      label="Total Projects"
+      value={String(count)}
+      icon={FolderKanban}
+      foot="All content items, any status"
+      href="/dashboard/projects"
+    />
+  );
+}
+
+async function LeadsWidget() {
+  const count = await safeActiveLeadCount();
+  return (
+    <KpiCard
+      label="Active Leads"
+      value={String(count)}
+      icon={Users}
+      foot="Excludes won, lost & archived"
+      href="/dashboard/crm"
+    />
+  );
+}
+
+async function PostsWidget() {
+  const count = await safeContentCount("posts");
+  return (
+    <KpiCard
+      label="Blog Posts"
+      value={String(count)}
+      icon={Newspaper}
+      foot="All posts, any status"
+      href="/dashboard/blog"
+    />
+  );
+}
+
+async function InvoicesWidget() {
+  const count = await safeOpenInvoiceCount();
+  return (
+    <KpiCard
+      label="Open Invoices"
+      value={String(count)}
+      icon={Receipt}
+      foot="Issued & unpaid (status: sent)"
+      href="/dashboard/finance/invoices"
+    />
+  );
+}
+
+// The greeting needs the session, but the rest of the shell must not
+// wait for it: it streams in behind the static "Welcome back" fallback.
+async function WelcomeLine() {
   const session = await getServerSession();
+  return (
+    <>Welcome back{session?.user?.name ? `, ${session.user.name}` : ""}</>
+  );
+}
 
-  // Safe helpers never reject, so Promise.all here cannot trip the error
-  // boundary; a failed source just shows 0 for its widget (see above).
-  const [projectCount, postCount, activeLeads, openInvoices] = await Promise.all([
-    safeContentCount("projects"),
-    safeContentCount("posts"),
-    safeActiveLeadCount(),
-    safeOpenInvoiceCount(),
-  ]);
-
-  // Icons + foot lines are display-only: values still come from the live
-  // sources above. No delta pills and no sparklines — no delta/sparkline
-  // data exists for these widgets, and none is invented.
-  // Live KPIs link to the list they count. The two widgets with no live
-  // source stay plain cards — they link nowhere rather than to an
-  // unrelated page.
-  const widgets = [
-    { label: "Total Projects", value: String(projectCount), icon: FolderKanban, foot: "All content items, any status", href: "/dashboard/projects" },
-    { label: "Active Leads", value: String(activeLeads), icon: Users, foot: "Excludes won, lost & archived", href: "/dashboard/crm" },
-    { label: "Blog Posts", value: String(postCount), icon: Newspaper, foot: "All posts, any status", href: "/dashboard/blog" },
-    { label: "Pending Tasks", value: "0", icon: ListChecks, foot: "No live source yet", href: null },
-    { label: "Upcoming Events", value: "0", icon: Calendar, foot: "No live source yet", href: null },
-    { label: "Open Invoices", value: String(openInvoices), icon: Receipt, foot: "Issued & unpaid (status: sent)", href: "/dashboard/finance/invoices" },
-  ];
-
+export default function DashboardHome() {
   // Quick actions link ONLY to routes verified to exist as dashboard pages
   // (each has its own page.tsx under apps/dashboard/src/app/dashboard/).
   // No dead links: /dashboard/system has no page and is deliberately absent.
@@ -149,76 +275,38 @@ export default async function DashboardHome() {
         Dashboard
       </h1>
       <p style={{ fontSize: 14, color: "var(--text-muted)", margin: "0 0 24px" }}>
-        Welcome back{session?.user?.name ? `, ${session.user.name}` : ""}
+        <Suspense fallback="Welcome back">
+          <WelcomeLine />
+        </Suspense>
       </p>
 
       <div className="ov-kpi-grid" style={{ marginBottom: 32 }}>
-        {widgets.map((widget) => {
-          const cardStyle: React.CSSProperties = {
-            padding: 18,
-            borderRadius: 14,
-            border: "1px solid var(--border)",
-            backgroundColor: "var(--surface, var(--bg-card, var(--bg-primary)))",
-            boxShadow:
-              "var(--shadow-sm, 0 1px 2px rgba(16, 22, 19, 0.05))",
-          };
-          const body = (
-            <>
-              <div
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 10,
-                  backgroundColor: "var(--accent-soft, var(--bg-active))",
-                  color: "var(--accent-ink, var(--brand))",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginBottom: 14,
-                }}
-              >
-                <widget.icon size={19} />
-              </div>
-              <div
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: "var(--text-muted)",
-                  marginBottom: 4,
-                }}
-              >
-                {widget.label}
-              </div>
-              <div
-                style={{
-                  fontSize: 29,
-                  fontWeight: 800,
-                  lineHeight: 1.15,
-                  letterSpacing: "-0.02em",
-                  color: "var(--text-primary)",
-                }}
-              >
-                {widget.value}
-              </div>
-              <div style={{ fontSize: 12.3, color: "var(--text-muted)", marginTop: 6 }}>
-                {widget.foot}
-              </div>
-            </>
-          );
-          return widget.href ? (
-            <Link
-              key={widget.label}
-              href={widget.href}
-              style={{ ...cardStyle, display: "block", textDecoration: "none" }}
-            >
-              {body}
-            </Link>
-          ) : (
-            <div key={widget.label} style={cardStyle}>
-              {body}
-            </div>
-          );
-        })}
+        <Suspense fallback={<KpiCardSkeleton />}>
+          <ProjectsWidget />
+        </Suspense>
+        <Suspense fallback={<KpiCardSkeleton />}>
+          <LeadsWidget />
+        </Suspense>
+        <Suspense fallback={<KpiCardSkeleton />}>
+          <PostsWidget />
+        </Suspense>
+        <KpiCard
+          label="Pending Tasks"
+          value="0"
+          icon={ListChecks}
+          foot="No live source yet"
+          href={null}
+        />
+        <KpiCard
+          label="Upcoming Events"
+          value="0"
+          icon={Calendar}
+          foot="No live source yet"
+          href={null}
+        />
+        <Suspense fallback={<KpiCardSkeleton />}>
+          <InvoicesWidget />
+        </Suspense>
       </div>
 
       <h2 style={{ fontSize: 18, fontWeight: 700, color: "var(--text-primary)", margin: "0 0 16px" }}>

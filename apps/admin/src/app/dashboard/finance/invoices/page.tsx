@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Button, Input, Textarea, Badge,
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+  TableSkeleton,
 } from "@repo/ui";
 import { Plus, Trash2, ExternalLink } from "lucide-react";
 import Link from "next/link";
@@ -234,7 +235,7 @@ export default function FinanceInvoicesPage() {
       )}
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <TableSkeleton columns={8} />
       ) : !data || data.invoices.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No invoices found</div>
       ) : (

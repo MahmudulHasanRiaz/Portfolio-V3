@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Input, Textarea } from "@repo/ui";
+import { DetailSkeleton, Button, Input, Textarea } from "@repo/ui";
 import { getContentById, updateContent, transitionContent, deleteContent } from "@/actions/content";
 import { useRouter, useParams } from "next/navigation";
 import { Badge } from "@repo/ui";
@@ -87,7 +87,7 @@ export default function EditServicePage() {
     }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
 
   return (
     <div style={{ maxWidth: 800 }}>
