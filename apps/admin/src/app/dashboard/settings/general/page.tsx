@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@repo/ui";
+import { Button, FormSkeleton } from "@repo/ui";
 import Link from "next/link";
 import {
   DEFAULT_LANGUAGES,
@@ -166,7 +166,7 @@ export default function GeneralSettingsPage() {
       </p>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading…</p>
+        <FormSkeleton />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div>

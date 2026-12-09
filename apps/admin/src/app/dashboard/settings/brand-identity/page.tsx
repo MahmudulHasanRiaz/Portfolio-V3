@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Input, Textarea } from "@repo/ui";
+import { Button, FormSkeleton, Input, Textarea } from "@repo/ui";
 import Link from "next/link";
 import { MediaPicker } from "@/components/media-picker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -422,7 +422,7 @@ export default function BrandIdentitySettingsPage() {
       </p>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading…</p>
+        <FormSkeleton />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {SITE_PRIMARY_IDENTITIES.map((id) => (

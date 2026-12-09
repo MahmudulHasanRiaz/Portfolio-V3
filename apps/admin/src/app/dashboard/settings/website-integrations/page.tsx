@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Input } from "@repo/ui";
+import { Badge, Button, FormSkeleton, Input } from "@repo/ui";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import Link from "next/link";
 
@@ -302,7 +302,7 @@ export default function WebsiteIntegrationsSettingsPage() {
       )}
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading…</p>
+        <FormSkeleton />
       ) : integrations.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>
           No integrations yet — create one to connect the public website.

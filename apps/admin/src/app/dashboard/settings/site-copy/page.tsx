@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, Textarea } from "@repo/ui";
+import { Button, FormSkeleton, Textarea } from "@repo/ui";
 
 const BIO_FIELDS = [
   {
@@ -264,7 +264,7 @@ export default function SiteCopySettingsPage() {
       </p>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading…</p>
+        <FormSkeleton />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 style={{ fontSize: 16, fontWeight: 600, color: "var(--text-primary)", margin: "8px 0 0" }}>
