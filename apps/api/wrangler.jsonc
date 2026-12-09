@@ -20,6 +20,15 @@
     { "binding": "PUBLIC_SITE", "service": "portfolio-v3-public" },
     { "binding": "MARKETPLACE_SITE", "service": "portfolio-v3-marketplace" }
   ],
+  // R2 bucket binding for the backup management routes
+  // (routes/admin/backups.ts: list/download/delete). Cloudflare-native
+  // — no S3 SDK, no token, no endpoint. The SDK path was removed
+  // 2026-12-09: its ListObjectsV2 response parsing needs DOMParser,
+  // which does not exist in the Workers runtime, so every backup list
+  // failed with a 502. The bucket already exists; this only binds it.
+  "r2_buckets": [
+    { "binding": "BACKUP_BUCKET", "bucket_name": "portfolio-v3-backups" }
+  ],
   // Workers Cron Trigger (2026-11-13): the V2 stack ran its scheduler
   // sidecar every 5 minutes, calling both cron routes (publish +
   // workflows). This trigger replaces it — one `*/5 * * * *` tick,

@@ -114,14 +114,21 @@ delete / trigger is written to `backup_events` and shown as
 - **Config inventory** — `GET /api/admin/backups/config`, also
   linked from the page's footer text via the API (schedules,
   retention, table count — no secrets, ever).
-- **API worker R2 scope** — the list/download/delete routes use the
-  API worker's R2 credentials (`R2_ACCESS_KEY_ID` /
-  `R2_SECRET_ACCESS_KEY`, bucket `R2_BACKUP_BUCKET`, default
-  `portfolio-v3-backups`). If that token is scoped to the media
-  bucket only, the page answers 502 with a plain message; widen the
-  token in Cloudflare (R2 → Manage R2 API Tokens) or set separate
-  `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY` Worker
-  secrets.
+- **API worker R2 access** — the list/download/delete routes use
+  the Cloudflare-native R2 bucket binding `BACKUP_BUCKET` →
+  `portfolio-v3-backups` (declared in `apps/api/wrangler.jsonc`),
+  not an S3 token. No R2 credentials or endpoint are needed on the
+  API worker for backups. The S3-SDK path was removed 2026-12-09:
+  its `ListObjectsV2` response parsing needs `DOMParser`, which does
+  not exist in the Workers runtime, so every list failed with a 502
+  (`[Admin Backups API] R2 list failed: DOMParser is not defined at
+  parseXML`) while the route misleadingly blamed the R2 credentials
+  — token widening and secret rotation could never fix it. If the
+  page answers 502 now, check the binding exists on the deployed
+  worker (and that the error name in the message is not a binding
+  error), not the token scope. The GitHub workflows still use the
+  `R2_BACKUP_*` Actions secrets (above) — same names, different
+  place; they are unrelated to the API worker.
 
 ## What runs every day
 
