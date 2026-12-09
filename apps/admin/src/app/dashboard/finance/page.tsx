@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent } from "@repo/ui";
+import { TableSkeleton, Card, CardContent } from "@repo/ui";
 import Link from "next/link";
 
 interface MonthlyTrendPoint {
@@ -82,7 +82,7 @@ export default function FinanceOverviewPage() {
       </p>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <TableSkeleton columns={6} />
       ) : error ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--danger, #c0392b)" }}>{error}</div>
       ) : !summary ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle, Badge } from "@repo/ui";
+import { Card, CardContent, CardHeader, CardTitle, Badge, Skeleton } from "@repo/ui";
 
 const STAGE_LABELS: Record<string, string> = {
   new: "New",
@@ -51,6 +51,8 @@ export function PipelineStats() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Streaming (Phase 2): status-row skeletons matching the real rows
+  // (label + count, 8px 0 padding, divider) instead of "Loading...".
   if (loading) {
     return (
       <Card>
@@ -58,7 +60,17 @@ export function PipelineStats() {
           <CardTitle>Pipeline Overview</CardTitle>
         </CardHeader>
         <CardContent>
-          <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Loading...</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }} aria-hidden="true">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}
+              >
+                <Skeleton style={{ width: 90, height: 14 }} />
+                <Skeleton style={{ width: 28, height: 14 }} />
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
     );

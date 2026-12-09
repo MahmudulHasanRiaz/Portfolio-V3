@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent } from "@repo/ui";
+import { StatGridSkeleton, Card, CardContent } from "@repo/ui";
 
 interface TrafficSummary {
   totalVisitors: number;
@@ -49,7 +49,7 @@ export default function TrafficPage() {
       </div>
 
       {loading ? (
-        <p style={{ color: "var(--text-muted)" }}>Loading...</p>
+        <StatGridSkeleton cards={5} />
       ) : data ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 16 }}>
           <Card>

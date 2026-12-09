@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Badge, Button, Card, CardContent } from "@repo/ui";
+import { Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Badge, Button, Card, CardContent, ListRowSkeleton } from "@repo/ui";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface LeadRow {
@@ -129,7 +129,7 @@ export function LeadTable({ refreshKey }: LeadTableProps) {
       {error ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--danger, #c0392b)" }}>{error}</div>
       ) : loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={8} />
       ) : leads.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No leads found</div>
       ) : (

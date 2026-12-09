@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import {
+  TableSkeleton,
   Button, Input, Textarea, Badge,
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@repo/ui";
@@ -259,7 +260,7 @@ export default function FinancePaymentsPage() {
       )}
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <TableSkeleton columns={6} />
       ) : !data || data.payments.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No payments found</div>
       ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input, Card, CardContent, Badge } from "@repo/ui";
+import { Button, Input, Card, CardContent, Badge, TableSkeleton } from "@repo/ui";
 import { useState, useEffect } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
@@ -171,7 +171,7 @@ export function RedirectManagerClient() {
           Current Redirects ({redirects.length})
         </h3>
         {loading ? (
-          <p style={{ fontSize: 14, color: "var(--text-muted)" }}>Loading...</p>
+          <TableSkeleton columns={5} />
         ) : redirects.length === 0 ? (
           <p style={{ fontSize: 14, color: "var(--text-muted)" }}>No redirects configured yet.</p>
         ) : (

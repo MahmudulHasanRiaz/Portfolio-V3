@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Button, Input, Textarea, Badge, RadioGroup, RadioGroupItem, Checkbox } from "@repo/ui";
+import { DetailSkeleton, Button, Input, Textarea, Badge, RadioGroup, RadioGroupItem, Checkbox } from "@repo/ui";
 import { getContentById, updateContent, transitionContent, deleteContent } from "@/actions/content";
 import { toErrorMessage } from "@/lib/error-message";
 import { getEntityTags, setEntityTags } from "@/actions/entity-tags";
@@ -184,7 +184,7 @@ export default function EditCaseStudy() {
     }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
   return (
     <div style={{ maxWidth: 800 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>

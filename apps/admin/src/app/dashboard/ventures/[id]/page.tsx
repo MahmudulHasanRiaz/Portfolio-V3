@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Tabs, TabsList, TabsTrigger, TabsContent } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Tabs, TabsList, TabsTrigger, TabsContent } from "@repo/ui";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { VentureProfile } from "../components/venture-profile";
@@ -79,7 +79,7 @@ export default function VentureDetailPage() {
   }, [params.id]);
 
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+    return <DetailSkeleton />;
   }
 
   if (!venture) {

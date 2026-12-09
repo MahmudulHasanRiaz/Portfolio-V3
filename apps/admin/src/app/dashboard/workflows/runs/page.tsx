@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Badge, Card, CardContent, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
+import { ListRowSkeleton, Button, Badge, Card, CardContent, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
 import { Search } from "lucide-react";
 import Link from "next/link";
 
@@ -83,7 +83,7 @@ export default function WorkflowRunsPage() {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={6} />
       ) : !data || data.items.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No runs found</div>
       ) : (

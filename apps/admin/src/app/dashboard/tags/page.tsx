@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Input, Card, CardContent, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Badge } from "@repo/ui";
+import { ListRowSkeleton, Button, Input, Card, CardContent, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Badge } from "@repo/ui";
 import { listTags, createTag, updateTag, deleteTag } from "@/actions/content";
 import { Plus, Edit, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -68,7 +68,7 @@ export default function TagsPage() {
       </div>
 
       {error && <div style={{ color: "var(--destructive)", fontSize: 14, marginBottom: 12 }}>{error}</div>}
-      {loading ? <div style={{ color: "var(--text-muted)" }}>Loading...</div> : (
+      {loading ? <ListRowSkeleton rows={6} /> : (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {tags.length === 0 && <div style={{ color: "var(--text-muted)", padding: 48 }}>No tags yet</div>}
           {tags.map((tag) => (

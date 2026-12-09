@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Badge, Card, CardContent } from "@repo/ui";
+import { ListRowSkeleton, Button, Badge, Card, CardContent } from "@repo/ui";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 
@@ -54,7 +54,7 @@ export default function PortalSessionsListPage() {
       )}
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={6} />
       ) : sessions.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No portal sessions yet. Enable portal access on a project to get started.</div>
       ) : (

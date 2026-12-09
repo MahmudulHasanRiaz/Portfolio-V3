@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Card, CardContent, Badge, Input } from "@repo/ui";
+import { ListRowSkeleton, Button, Card, CardContent, Badge, Input } from "@repo/ui";
 import { Check, X, Plus, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PromptDialog } from "@/components/confirm-dialog";
 
@@ -117,7 +117,7 @@ export function VentureCategories({ ventureId }: Props) {
   };
 
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Loading...</div>;
+    return <ListRowSkeleton rows={4} />;
   }
 
   return (

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button } from "@repo/ui";
+import { DetailSkeleton, Button } from "@repo/ui";
 import { ArrowLeft } from "lucide-react";
 import { LeadProfile } from "./components/lead-profile";
 import { LeadNotes } from "./components/lead-notes";
@@ -67,7 +67,7 @@ export default function LeadDetailPage() {
   }, [params.id]);
 
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+    return <DetailSkeleton />;
   }
 
   if (!lead) {

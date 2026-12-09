@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle, Button } from "@repo/ui";
+import { Card, CardContent, CardHeader, CardTitle, Button, ListRowSkeleton } from "@repo/ui";
 import { Trash2, UserPlus } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
@@ -110,7 +110,7 @@ export function RecoveryQueue({ refreshKey, onRecovered }: RecoveryQueueProps) {
           <div style={{ color: "var(--danger, #c0392b)", fontSize: 13, marginBottom: 12 }}>{error}</div>
         )}
         {loading ? (
-          <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>Loading...</div>
+          <ListRowSkeleton rows={4} />
         ) : leads.length === 0 ? (
           <div style={{ textAlign: "center", padding: 24, color: "var(--text-muted)" }}>No abandoned leads to recover</div>
         ) : (

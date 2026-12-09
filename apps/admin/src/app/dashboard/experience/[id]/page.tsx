@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button } from "@repo/ui";
+import { DetailSkeleton, Button } from "@repo/ui";
 import { useRouter, useParams } from "next/navigation";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ExperienceForm } from "@/components/experience-form";
@@ -46,7 +46,7 @@ export default function EditExperienceEntryPage() {
     }
   }
 
-  if (fetching) return <div style={{ color: "var(--text-muted)" }}>Loading...</div>;
+  if (fetching) return <DetailSkeleton />;
 
   return (
     <div>

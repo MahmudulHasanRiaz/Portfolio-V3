@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Badge, Card, CardContent, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@repo/ui";
+import { Badge, Card, CardContent, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Skeleton } from "@repo/ui";
 
 interface LeadRow {
   id: string;
@@ -95,8 +95,49 @@ export function LeadKanban({ refreshKey, onRefresh }: LeadKanbanProps) {
     grouped[stage] = leads.filter((l) => l.status === stage);
   }
 
+  // Streaming (Phase 2): a layout-matched board skeleton instead of a
+  // bare "Loading pipeline..." line — same column widths, header and
+  // card shapes as the real board, so the cards land without shifting.
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading pipeline...</div>;
+    return (
+      <div
+        style={{ display: "flex", gap: 12, overflow: "auto", paddingBottom: 16, minHeight: 400 }}
+        aria-hidden="true"
+      >
+        {PIPELINE_STAGES.slice(0, 5).map((stage) => (
+          <div key={stage} style={{ minWidth: 240, maxWidth: 280, flex: 1 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "8px 12px",
+                marginBottom: 8,
+                borderRadius: 8,
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              <Skeleton style={{ width: 10, height: 10, borderRadius: "50%" }} />
+              <Skeleton style={{ width: 80, height: 14 }} />
+              <Skeleton style={{ width: 24, height: 20, borderRadius: 999, marginLeft: "auto" }} />
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Card key={i}>
+                  <CardContent style={{ padding: "10px 12px" }}>
+                    <Skeleton style={{ width: "70%", height: 13, marginBottom: 4 }} />
+                    <Skeleton style={{ width: "90%", height: 12, marginBottom: 2 }} />
+                    <Skeleton style={{ width: "50%", height: 12, marginBottom: 10 }} />
+                    <Skeleton style={{ width: "100%", height: 28, borderRadius: 6 }} />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
   }
 
   if (error && leads.length === 0) {

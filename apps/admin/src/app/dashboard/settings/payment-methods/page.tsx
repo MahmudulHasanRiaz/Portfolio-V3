@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import {
+  TableSkeleton,
   Button, Input, Badge,
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@repo/ui";
@@ -151,7 +152,7 @@ export default function PaymentMethodsSettingsPage() {
       )}
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <TableSkeleton columns={6} />
       ) : !data || data.paymentMethods.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No payment methods yet. Create your first one.</div>
       ) : (

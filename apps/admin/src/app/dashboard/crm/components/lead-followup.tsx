@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent } from "@repo/ui";
+import { Card, CardContent, ListRowSkeleton } from "@repo/ui";
 import { LeadStatusBadge } from "../leads/[id]/components/lead-status-badge";
 
 interface FollowUpLead {
@@ -48,7 +48,7 @@ export function LeadFollowUp({ refreshKey }: { refreshKey: number }) {
     <div>
       {error && <div style={{ color: "var(--danger, #c0392b)", fontSize: 13, marginBottom: 12 }}>{error}</div>}
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={5} />
       ) : leads.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>No follow-ups due</div>
       ) : (

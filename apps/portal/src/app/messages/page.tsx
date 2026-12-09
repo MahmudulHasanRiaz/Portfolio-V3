@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Button, Card, CardContent, Textarea } from "@repo/ui";
+import { Button, Card, CardContent, Textarea, Skeleton } from "@repo/ui";
 import { Send, MessageSquare } from "lucide-react";
 
 interface Message {
@@ -54,7 +54,21 @@ export default function PortalMessagesPage() {
       <h1 style={{ fontSize: 24, fontWeight: 700, color: "var(--text-primary)", marginBottom: 24 }}>Messages</h1>
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>
+        <Card style={{ marginBottom: 16 }}>
+          <CardContent style={{ padding: 16, maxHeight: 500, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }} aria-hidden="true">
+            {[
+              { align: "flex-start", w: "60%" },
+              { align: "flex-end", w: "45%" },
+              { align: "flex-start", w: "70%" },
+              { align: "flex-end", w: "55%" },
+            ].map((b, i) => (
+              <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: b.align }}>
+                <Skeleton style={{ width: b.w, maxWidth: "80%", height: 40, borderRadius: 12 }} />
+                <Skeleton style={{ width: 90, height: 11, marginTop: 4 }} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       ) : (
         <Card style={{ marginBottom: 16 }}>
           <CardContent style={{ padding: 16, maxHeight: 500, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>

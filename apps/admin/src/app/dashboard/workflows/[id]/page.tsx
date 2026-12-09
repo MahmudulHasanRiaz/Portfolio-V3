@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Tabs, TabsList, TabsTrigger, TabsContent, Card, CardContent, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
+import { DetailSkeleton, Button, Badge, Tabs, TabsList, TabsTrigger, TabsContent, Card, CardContent, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
 import { ArrowLeft, Activity, Trash2, Plus, Play, FlaskConical } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -179,7 +179,7 @@ export default function WorkflowDetailPage() {
   };
 
   if (loading) {
-    return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+    return <DetailSkeleton />;
   }
 
   if (!workflow) {

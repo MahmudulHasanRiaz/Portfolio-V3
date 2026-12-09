@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Button, Card, CardContent, Badge, Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
+import { ListRowSkeleton, Button, Card, CardContent, Badge, Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
 import { History, RotateCcw, Eye } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
@@ -146,7 +146,7 @@ export default function RevisionsPage() {
       </div>
 
       {loading ? (
-        <div style={{ color: "var(--text-muted)" }}>Loading...</div>
+        <ListRowSkeleton rows={6} />
       ) : revisions.length === 0 ? (
         <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>
           No revisions captured yet{entityType ? " for this content type" : ""}. Revisions appear here once content is updated.

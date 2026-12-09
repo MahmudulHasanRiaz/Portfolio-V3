@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Input, Card, CardContent, CardHeader, CardTitle, CardDescription } from "@repo/ui";
+import { Button, Input, Card, CardContent, CardHeader, CardTitle, CardDescription, Skeleton } from "@repo/ui";
 import { KeyRound } from "lucide-react";
 
 function SetupForm() {
@@ -112,7 +112,19 @@ function SetupForm() {
 export default function SetupPage() {
   return (
     <div style={{ display: "flex", minHeight: "100vh", alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <Suspense fallback={<div>Loading...</div>}>
+      <Suspense
+        fallback={
+          <Card style={{ width: "100%", maxWidth: 420 }} aria-hidden="true">
+            <CardContent style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
+              <Skeleton style={{ width: 180, height: 24 }} />
+              <Skeleton style={{ width: "80%", height: 14 }} />
+              <Skeleton style={{ width: "100%", height: 38, borderRadius: 6 }} />
+              <Skeleton style={{ width: "100%", height: 38, borderRadius: 6 }} />
+              <Skeleton style={{ width: "100%", height: 38, borderRadius: 6 }} />
+            </CardContent>
+          </Card>
+        }
+      >
         <SetupForm />
       </Suspense>
     </div>

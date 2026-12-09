@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button, Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
+import { Button, Badge, Card, CardContent, CardHeader, CardTitle, DetailSkeleton } from "@repo/ui";
 import { ArrowLeft, Download, Calendar, DollarSign, FileText } from "lucide-react";
 
 interface LineItem {
@@ -64,7 +64,7 @@ export default function PortalInvoiceDetailPage() {
       .finally(() => setLoading(false));
   }, [params.id]);
 
-  if (loading) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Loading...</div>;
+  if (loading) return <DetailSkeleton />;
   if (!invoice) return <div style={{ textAlign: "center", padding: 48, color: "var(--text-muted)" }}>Invoice not found</div>;
 
   const cfg = statusConfig[invoice.status] || { variant: "secondary" as const, label: invoice.status };
