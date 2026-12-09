@@ -1,0 +1,17 @@
+---
+// SkelCard — one layout-matched skeleton card (Phase 1 streaming +
+// skeletons). Same footprint as a real grid/deck card (16:9 thumb +
+// title + two text lines), so the island swap has no jump. Primitives
+// from styles/loading.css (.skel-card, .skel, .skel-line) — dark/light
+// + reduced-motion aware. aria-hidden: a loading placeholder, never
+// content.
+---
+
+<div class="skel-card" aria-hidden="true">
+	<div class="skel skel-thumb"></div>
+	<div class="skel-body">
+		<div class="skel skel-line skel-line--title"></div>
+		<div class="skel skel-line"></div>
+		<div class="skel skel-line skel-line--short"></div>
+	</div>
+</div>

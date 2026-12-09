@@ -1,0 +1,46 @@
+---
+// HomeContact — deferred homepage contact section (Phase 1 streaming +
+// skeletons). Fetches its own rows (getServices(), live over
+// build-time — the contact form's service picker must show the live
+// service list, not the build-time fallback) and renders the whole
+// section — centred heading + sub + the <ContactForm client:visible>
+// island. The parent page renders a SectionSkeleton fallback with the
+// same heading + a form-shaped skeleton while this island resolves.
+// Takes only `lang` — no data props, so the island URL stays a short GET.
+import ContactForm from "../ContactForm";
+import { getServices } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	pickDict,
+	CONTACT_FORM_DICT_KEYS,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+const services = await getServices();
+---
+
+<section class="glass section" id="contact">
+	<div style="text-align:center;">
+		<h2 style="margin:0;font-size:24px;line-height:1.3;letter-spacing:-0.01em;">
+			{t.contactTitle}
+		</h2>
+		<p
+			class="muted"
+			style="margin:8px auto 0;max-width:520px;font-size:15px;"
+		>
+			{t.contactSub}
+		</p>
+	</div>
+	<div style="max-width:520px;margin:24px auto 0;">
+		<ContactForm inline source="homepage-contact" lang={lang} dict={pickDict(t, CONTACT_FORM_DICT_KEYS)} services={services} client:visible />
+	</div>
+</section>

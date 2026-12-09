@@ -49,6 +49,21 @@
 // Set-Cookie. Since the 2026-11-12 switch to output "server" there are
 // no prerendered pages left: every content page goes through the Worker
 // and through this middleware.
+//
+// Server islands (Phase 1 streaming, PR #78) — /_server-islands/*:
+// an island response is the rendered HTML of one deferred section, and
+// its URL is stable for as long as the shell that links it stays edge-
+// cached (the shell is cached 1 h, and the encrypted props in the URL
+// are minted per shell render). So the same policy as pages applies:
+// fresh 3600 s + SWR 300 s, so a repeat visit inside the hour gets the
+// island from the edge instead of a fresh Worker render — otherwise
+// every warm visit would pay a Worker render per section and time-to-
+// full-content would regress vs the fully-cached page it replaces.
+// The island id is opaque (the middleware cannot tell which component
+// it maps to), so every island carries ALL content tags in Cache-Tag:
+// any content save purges every island (coarse but correct — an island
+// is never served stale past a save). A fallback render (live API
+// unreachable, static rows) is no-store, exactly like a page.
 
 import { defineMiddleware } from "astro:middleware";
 import { runWithLiveFallbackTracking } from "./lib/live-fallback";
@@ -79,6 +94,29 @@ const DETAIL_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=300";
 // Keep in sync with the routeRules in astro.config.mjs (same policy).
 const LIST_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=300";
 
+// Server-island responses (Phase 1, PR #78): same 1 h + 5 min SWR
+// policy as the pages that embed them. Tags = every content tag the
+// admin purge can send (CONTENT_CACHE_TAGS in apps/api + the homepage
+// "home" tag) — see the header comment for why all islands carry all
+// tags.
+const ISLAND_ROUTE_RE = /^\/_server-islands\//;
+const ISLAND_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=300";
+const ISLAND_CACHE_TAGS = [
+	"home",
+	"projects",
+	"posts",
+	"case-studies",
+	"ventures",
+	"releases",
+	"services",
+	"skills",
+	"education",
+	"experience",
+	"clients",
+	"technologies",
+	"platforms",
+].join(", ");
+
 export const onRequest = defineMiddleware(async (context, next) => {
 	// PR #21: wrap the page render in fallback tracking. Any live-data
 	// load that fell back to the static rows (content.ts mergeWithLive,
@@ -92,11 +130,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		await runWithLiveFallbackTracking(() => next());
 	if (context.request.method !== "GET") return response;
 	const pathname = new URL(context.request.url).pathname;
-	const policy = DETAIL_ROUTE_RE.test(pathname)
-		? DETAIL_CACHE_CONTROL
-		: LIST_ROUTE_RE.test(pathname) || HOME_ROUTE_RE.test(pathname)
-			? LIST_CACHE_CONTROL
-			: null;
+	const isIsland = ISLAND_ROUTE_RE.test(pathname);
+	const policy = isIsland
+		? ISLAND_CACHE_CONTROL
+		: DETAIL_ROUTE_RE.test(pathname)
+			? DETAIL_CACHE_CONTROL
+			: LIST_ROUTE_RE.test(pathname) || HOME_ROUTE_RE.test(pathname)
+				? LIST_CACHE_CONTROL
+				: null;
 	if (!policy) return response;
 	if (response.status !== 200) return response;
 	if (!(response.headers.get("content-type") ?? "").includes("text/html")) {
@@ -123,6 +164,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// overwrites this with the same values when a route rule matched.
 	if (!response.headers.has("cloudflare-cdn-cache-control")) {
 		response.headers.set("Cloudflare-CDN-Cache-Control", policy);
+	}
+	// Server islands carry no route rule, so the cache provider never
+	// emits a Cache-Tag for them — set it here so a content purge
+	// clears island responses too (all tags: see the constants above).
+	if (isIsland && !response.headers.has("cache-tag")) {
+		response.headers.set("Cache-Tag", ISLAND_CACHE_TAGS);
 	}
 	return response;
 });

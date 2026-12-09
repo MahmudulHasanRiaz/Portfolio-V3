@@ -1,0 +1,24 @@
+---
+// HomeServices — deferred homepage services section (Phase 1 streaming
+// + skeletons). Fetches its own rows (getServices(), live over
+// build-time) and renders the real <Services> section. The parent page
+// renders a SectionSkeleton fallback with the same heading + 5-card
+// 3+2 grid footprint while this island resolves. Takes only `lang` —
+// no data props, so the island URL stays a short GET.
+// Services.astro renders its own heading from getDict (no settings
+// fetch needed here); ServiceCards handles the bn overlay internally,
+// so no localizeData call.
+import Services from "../Services.astro";
+import { getServices } from "../../lib/content";
+import type { Lang } from "../../lib/i18n";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const services = await getServices();
+---
+
+<Services services={services} lang={lang} />

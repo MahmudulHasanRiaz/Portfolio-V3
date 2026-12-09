@@ -1,0 +1,86 @@
+---
+// ArchiveProjects — deferred projects archive list (Phase 1 streaming
+// + skeletons). Fetches its own rows (getProjects(), live over
+// build-time, localised per-item for /bn/) and renders the filter +
+// count + card grid (or the empty-state). The archive page shell keeps
+// the back-link + h1 and renders a SectionSkeleton fallback (filter
+// pills + count line + 6 skeleton cards) while this island resolves.
+// Takes only `lang` — no data props, so the island URL stays a short
+// GET. The client-side filter (ArchiveFilter.astro) is a delegated
+// document handler + an inline script that runs when the island swaps
+// in, so filtering works exactly as before.
+import ProjectCard from "../ProjectCard.astro";
+import ArchiveFilter from "../ArchiveFilter.astro";
+import { getProjects } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	langUrl,
+	localizeData,
+	showingLabel,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+
+interface Props {
+	/** Page language. English at /projects, Bangla at /bn/projects. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+
+const projectsRaw = await getProjects();
+const projects = projectsRaw.map((p) => ({
+	...p,
+	data: localizeData(p.data, lang),
+}));
+// Per-tag counts for the shared archive filter (ArchiveFilter.astro).
+const tagCounts = new Map<string, number>();
+for (const p of projects)
+	for (const tag of p.data.tags)
+		tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+const filterItems = [...tagCounts.entries()].map(([value, count]) => ({
+	value,
+	label: value,
+	count,
+}));
+const total = projects.length;
+---
+
+{
+	projects.length === 0 ? (
+		<p class="empty-state">{t.emptyProjects}</p>
+	) : (
+		<>
+			<ArchiveFilter
+				id="project-filters"
+				items={filterItems}
+				allLabel={t.allChip}
+				mode="card-tag-text"
+				gridSelector="[data-project-grid]"
+				countSelector="[data-count-line]"
+				cardSelector=".grid-card"
+			/>
+			<p class="count-line" data-count-line data-count-template={t.showingProjects}>
+				{showingLabel(t.showingProjects, total, total)}
+			</p>
+			<div class="card-grid" data-project-grid style="margin-top:16px;">
+				{projects.map((p) => (
+					<ProjectCard
+						lang={lang}
+						project={{
+							slug: p.data.slug,
+							title: p.data.title,
+							description: p.data.description ?? "",
+							tags: p.data.tags,
+							thumbnail: p.data.thumbnail ?? null,
+							thumbnailType: p.data.thumbnailType ?? null,
+							thumbnailAutoplay: p.data.thumbnailAutoplay ?? null,
+						}}
+					/>
+				))}
+			</div>
+		</>
+	)
+}

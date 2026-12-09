@@ -1,0 +1,112 @@
+---
+// HomePosts — deferred homepage latest-posts section (Phase 1 streaming
+// + skeletons). Fetches its own rows (getPosts(), live over build-time,
+// localised per-item for /bn/) and renders the whole section — heading
+// + view-all + the 3-card grid (or the empty-state when there are no
+// posts). Reading time is COMPUTED from the actual post text —
+// build-time markdown body first, live API `content` second — never
+// the stored value on its own (the API ships readingTime: 1 for every
+// post). The parent page renders a SectionSkeleton fallback with the
+// same heading + 3-card skeleton grid while this island resolves.
+// Takes only `lang` — no data props, so the island URL stays a short GET.
+import ThumbImage from "../ThumbImage.astro";
+import { getPosts, formatDate, readingTimeFromText } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	langUrl,
+	localizeData,
+	readingTimeLabel,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+import { HOMEPAGE_POSTS_LIMIT } from "../../lib/homepage-limits";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+const postsRaw = await getPosts();
+const posts = postsRaw.map((p) => ({
+	...p,
+	data: localizeData(p.data, lang),
+}));
+---
+
+<section class="glass section" id="posts">
+	<div class="section-head">
+		<div>
+			<h2>{t.latestPostsTitle}</h2>
+		</div>
+		<a class="view-all" href={langUrl("/posts", lang)}>{t.viewAllPosts}</a>
+	</div>
+	{posts.length === 0 ? (
+		<p class="empty-state">{t.emptyPosts}</p>
+	) : (
+		<div class="card-grid">
+			{posts.slice(0, HOMEPAGE_POSTS_LIMIT).map((post) => {
+				const postText =
+					post.body ??
+					(post.data as { content?: string }).content ??
+					"";
+				const readingTime =
+					readingTimeFromText(postText) ??
+					post.data.readingTime ??
+					undefined;
+				return (
+					<a class="grid-card" data-astro-prefetch="hover" href={langUrl(`/posts/${post.data.slug}`, lang)}>
+						<div class="grid-thumb">
+							{post.data.thumbnailType === "video" && post.data.thumbnail ? (
+								<video
+									src={post.data.thumbnail}
+									aria-label={post.data.title}
+									muted
+									loop
+									playsinline
+									autoplay={post.data.thumbnailAutoplay !== false}
+									preload="metadata"
+								/>
+							) : post.data.thumbnail ? (
+								<ThumbImage
+									src={post.data.thumbnail}
+									alt={post.data.title}
+									widths={[360, 720, 1080]}
+									sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
+									width={800}
+									height={500}
+								/>
+							) : (
+								<span class="thumb-fallback" aria-hidden="true">
+									{post.data.title.charAt(0)}
+								</span>
+							)}
+						</div>
+						<div class="grid-body">
+							{post.data.tags?.[0] ? (
+								<div class="tag-row">
+									<button
+										type="button"
+										class="tag"
+										data-filter-link
+										data-filter-href={langUrl("/posts/", lang)}
+										data-filter-value={post.data.tags[0]}
+									>
+										{post.data.tags[0]}
+									</button>
+								</div>
+							) : null}
+							<h3>{post.data.title}</h3>
+							<p class="grid-meta">
+								{formatDate(post.data.publishedAt, lang)}
+								{readingTime ? ` · ${readingTimeLabel(readingTime, lang)}` : ""}
+							</p>
+						</div>
+					</a>
+				);
+			})}
+		</div>
+	)}
+</section>

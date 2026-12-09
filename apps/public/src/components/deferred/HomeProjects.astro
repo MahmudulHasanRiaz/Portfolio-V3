@@ -1,0 +1,70 @@
+---
+// HomeProjects — deferred homepage projects section (Phase 1 streaming
+// + skeletons). Fetches its own rows (getProjects(), live over
+// build-time, localised per-item for /bn/) and renders the whole
+// section — heading + view-all + the <ProjectsCarousel client:idle>
+// (or the empty-state when there are no projects). The parent page
+// renders a SectionSkeleton fallback with the same heading + 6-card
+// skeleton grid while this island resolves. Takes only `lang` — no data
+// props, so the island URL stays a short GET.
+import ProjectsCarousel from "../ProjectsCarousel";
+import { getProjects } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	langUrl,
+	localizeData,
+	pickDict,
+	PROJECTS_CAROUSEL_DICT_KEYS,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+import { HOMEPAGE_PROJECTS_LIMIT } from "../../lib/homepage-limits";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+// Admin site-copy overlay (same as the page used to apply): the
+// heading + carousel dict must match what the shell renders.
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+const projectsRaw = await getProjects();
+const projects = projectsRaw.map((p) => ({
+	...p,
+	data: localizeData(p.data, lang),
+}));
+const carouselProjects = projects
+	.slice(0, HOMEPAGE_PROJECTS_LIMIT)
+	.map((p) => ({
+		slug: p.data.slug,
+		title: p.data.title,
+		description: p.data.description ?? "",
+		tags: p.data.tags ?? [],
+		techs: p.data.techs ?? [],
+		thumbnail: p.data.thumbnail ?? null,
+		thumbnailType: p.data.thumbnailType ?? null,
+		thumbnailAutoplay: p.data.thumbnailAutoplay ?? null,
+	}));
+---
+
+<section class="glass section" id="projects">
+	<div class="section-head">
+		<div>
+			<h2>{t.projectsTitle}</h2>
+		</div>
+		<a class="view-all" href={langUrl("/projects", lang)}>{t.viewAllProjects}</a>
+	</div>
+	{/* client:idle (not client:visible): the island hydrates on idle
+	    time after load, so the skeleton resolves to real cards
+	    even if the visitor never scrolls — with client:visible
+	    the section sat as a skeleton ("boro faka jayga") until
+	    it entered the viewport. The skeleton footprint now
+	    matches the real layout, so the swap has no jump. */}
+	{projects.length === 0 ? (
+		<p class="empty-state">{t.emptyProjects}</p>
+	) : (
+		<ProjectsCarousel projects={carouselProjects} lang={lang} dict={pickDict(t, PROJECTS_CAROUSEL_DICT_KEYS)} client:idle />
+	)}
+</section>

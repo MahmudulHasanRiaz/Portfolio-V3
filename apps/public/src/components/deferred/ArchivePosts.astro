@@ -1,0 +1,147 @@
+---
+// ArchivePosts — deferred posts archive list (Phase 1 streaming +
+// skeletons). Fetches its own rows (getPosts(), live over build-time,
+// localised per-item for /bn/) and renders the filter + count + card
+// grid (or the empty-state). The archive page shell keeps the back-link
+// + h1 and renders a SectionSkeleton fallback while this island
+// resolves. Takes only `lang` — no data props, so the island URL stays
+// a short GET. Reading time is COMPUTED from the actual post text —
+// build-time markdown body first, live API `content` second — never
+// the stored value on its own (the API ships readingTime: 1 for every
+// post). The unused `sizedThumb` helper the page carried is dropped
+// (dead code — it was never called here; the live thumbs render at
+// their stored width, exactly as before).
+import {
+	getPosts,
+	formatDate,
+	readingTimeFromText,
+} from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	langUrl,
+	localizeData,
+	readingTimeLabel,
+	showingLabel,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+import ThumbImage from "../ThumbImage.astro";
+import ArchiveFilter from "../ArchiveFilter.astro";
+
+interface Props {
+	/** Page language. English at /posts, Bangla at /bn/posts. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+
+const postsRaw = await getPosts();
+const posts = postsRaw.map((p) => ({
+	...p,
+	data: localizeData(p.data, lang),
+}));
+// Per-tag counts for the shared archive filter (ArchiveFilter.astro).
+const tagCounts = new Map<string, number>();
+for (const p of posts)
+	for (const tag of p.data.tags ?? [])
+		tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+const filterItems = [...tagCounts.entries()].map(([value, count]) => ({
+	value,
+	label: value,
+	count,
+}));
+---
+
+{
+	posts.length === 0 ? (
+		<p class="empty-state">{t.emptyPosts}</p>
+	) : (
+		<>
+			{filterItems.length > 0 ? (
+				<ArchiveFilter
+					id="post-filters"
+					style="margin-top:16px;"
+					items={filterItems}
+					allLabel={t.allChip}
+					mode="card-data-tags"
+					gridSelector="#post-grid"
+					countSelector="#post-count"
+					cardSelector=".grid-card"
+				/>
+			) : null}
+			<p class="count-line" id="post-count" data-count-template={t.showingPosts}>
+				{showingLabel(t.showingPosts, posts.length, posts.length)}
+			</p>
+			<div class="card-grid" id="post-grid" style="margin-top:16px;">
+				{posts.map((post) => {
+					// Reading time is COMPUTED from the actual post text —
+					// same as the homepage cards — never the stored value
+					// on its own (the API ships readingTime: 1 for every
+					// post). Stored value is only a fallback.
+					const postText =
+						post.body ?? (post.data as { content?: string }).content ?? "";
+					const readingTime =
+						readingTimeFromText(postText) ?? post.data.readingTime ?? undefined;
+					return (
+						<a
+							class="grid-card"
+							href={langUrl(`/posts/${post.data.slug}`, lang)}
+							data-astro-prefetch="hover"
+							data-tags={(post.data.tags ?? []).join(",")}
+						>
+							<div class="grid-thumb">
+								{post.data.thumbnailType === "video" &&
+								post.data.thumbnail ? (
+									<video
+										src={post.data.thumbnail}
+										aria-label={post.data.title}
+										muted
+										loop
+										playsinline
+										autoplay={post.data.thumbnailAutoplay !== false}
+										preload="metadata"
+									/>
+								) : post.data.thumbnail ? (
+									<ThumbImage
+										src={post.data.thumbnail}
+										alt={post.data.title}
+										widths={[360, 720, 1080]}
+										sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
+										width={800}
+										height={500}
+									/>
+								) : (
+									<div class="thumb-fallback">
+										{post.data.title.charAt(0)}
+									</div>
+								)}
+							</div>
+							<div class="grid-body">
+								{post.data.tags?.[0] ? (
+									<div class="tag-row">
+										<button
+											type="button"
+											class="tag"
+											data-filter-link
+											data-filter-href={langUrl("/posts/", lang)}
+											data-filter-value={post.data.tags[0]}
+										>
+											{post.data.tags[0]}
+										</button>
+									</div>
+								) : null}
+								<h3>{post.data.title}</h3>
+								<p class="grid-meta">
+									{formatDate(post.data.publishedAt, lang)}
+									{readingTime ? ` · ${readingTimeLabel(readingTime, lang)}` : ""}
+								</p>
+							</div>
+						</a>
+					);
+				})}
+			</div>
+		</>
+	)
+}

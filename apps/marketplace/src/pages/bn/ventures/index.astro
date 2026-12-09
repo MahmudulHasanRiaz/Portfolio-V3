@@ -1,55 +1,19 @@
 ---
 import Layout from "../../../layouts/Layout.astro";
-import { getVentures, formatDate, truncateShort, slugify } from "../../../lib/content";
-import { applySiteCopy, getDict, langUrl, localizeData, showingLabel, ventureStageBn } from "../../../lib/i18n";
+import ArchiveVentures from "../../../components/deferred/ArchiveVentures.astro";
+import SectionSkeleton from "../../../components/SectionSkeleton.astro";
+import { applySiteCopy, getDict, langUrl } from "../../../lib/i18n";
 import { getSiteSettings } from "../../../lib/settings";
-import ThumbImage from "../../../components/ThumbImage.astro";
-import ArchiveFilter from "../../../components/ArchiveFilter.astro";
 
+// Bangla ventures archive — fixed strings from the dictionary.
+//
+// STREAMING (Phase 1, PR #78): the shell awaits ONLY the site settings
+// (the Bangla archive applies the admin site-copy overlay — preserved
+// exactly; the English archive renders from the plain dictionary).
+// The filter + count + card grid is a deferred server island
+// (ArchiveVentures) with a layout-matched skeleton fallback.
 const lang = "bn" as const;
 const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
-
-const venturesRaw = await getVentures();
-const ventures = venturesRaw.map((v) => ({
-	...v,
-	data: localizeData(v.data, lang),
-}));
-// Filter facet: the industry tag when the venture has one (the API
-// ships tags=[industry]); otherwise the stage. No venture carries an
-// industry in the DB today, so stage is what makes the filter render
-// at all — when industries are set in the admin, the chips become
-// industry-based automatically. Counts for the shared archive filter
-// (ArchiveFilter.astro).
-const facetOf = (v: (typeof ventures)[number]) =>
-	(v.data.tags?.[0] ?? v.data.stage ?? "").trim();
-const tagCounts = new Map<string, number>();
-for (const v of ventures) {
-	const facet = facetOf(v);
-	if (facet) tagCounts.set(facet, (tagCounts.get(facet) ?? 0) + 1);
-}
-const filterItems = [...tagCounts.entries()].map(([facet, count]) => ({
-	// Filter VALUE is a comma-free slug of the facet (ArchiveFilter
-	// splits card data-tags on "," in "card-data-tags" mode, so a facet
-	// containing a comma — e.g. the stage "Active, ongoing" — could
-	// never match and the filter showed 0 results; 2026-11-24, PR #18).
-	// The chip LABEL stays the human text. The slug is language-neutral,
-	// so the same ?filter= value works on the EN and BN pages.
-	value: slugify(facet),
-	// The chip LABEL is the human text — on /bn/ the known English
-	// stage values are mapped to Bangla (ventureStageBn). The VALUE
-	// stays the language-neutral slug, so the same ?filter= works on
-	// the EN and BN pages.
-	label: ventureStageBn(facet),
-	count,
-}));
-
-// Unsplash card thumbs ship at w=1200 in content/API rows but render at
-// ~360px wide (2x retina ≈ 720px) — request w=800/q=75 instead: measured
-// 124KB → 67KB per image (~46% less). Non-Unsplash URLs pass through.
-const sizedThumb = (url: string | null | undefined, w = 800) =>
-	url?.includes("images.unsplash.com")
-		? url.replace(/w=\d+/, `w=${w}`).replace(/q=\d+/, "q=75")
-		: url;
 ---
 
 <Layout
@@ -63,83 +27,8 @@ const sizedThumb = (url: string | null | undefined, w = 800) =>
 	</p>
 	<h1 style="margin:0 0 8px;font-size:26px;line-height:1.25;">{t.allVentures}</h1>
 
-	{
-		ventures.length === 0 ? (
-			<p class="empty-state">{t.emptyVentures}</p>
-		) : (
-			<>
-				{filterItems.length > 0 ? (
-					<ArchiveFilter
-						id="venture-filters"
-						style="margin-top:16px;"
-						items={filterItems}
-						allLabel={t.allChip}
-						mode="card-data-tags"
-						gridSelector="#venture-grid"
-						countSelector="#venture-count"
-						cardSelector=".grid-card"
-						// Legacy URLs (?filter=Active%2C+ongoing) are
-						// slugified to the chip value before matching,
-						// so old shared links still filter
-						// (2026-11-24, PR #19). Other archive pages
-						// must NOT set this — their values are tag
-						// names, not slugs.
-						normalize="slug"
-					/>
-				) : null}
-				<p class="count-line" id="venture-count" data-count-template={t.showingVentures}>
-					{showingLabel(t.showingVentures, ventures.length, ventures.length)}
-				</p>
-				<div class="card-grid" id="venture-grid" style="margin-top:16px;">
-					{ventures.map((venture) => (
-						<a
-							class="grid-card"
-							href={langUrl(`/ventures/${venture.data.slug}`, lang)}
-							data-astro-prefetch="hover"
-							data-tags={slugify(facetOf(venture))}
-						>
-							<div class="grid-thumb">
-								{venture.data.thumbnailType === "video" &&
-								venture.data.thumbnail ? (
-									<video
-										src={venture.data.thumbnail}
-										aria-label={venture.data.title}
-										muted
-										loop
-										playsinline
-										autoplay={venture.data.thumbnailAutoplay !== false}
-										preload="metadata"
-									/>
-								) : venture.data.thumbnail ? (
-									<ThumbImage
-										src={venture.data.thumbnail}
-										alt={venture.data.title}
-										widths={[360, 720, 1080]}
-										sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
-										width={800}
-										height={500}
-									/>
-								) : (
-									<div class="thumb-fallback">
-										{venture.data.title.charAt(0)}
-									</div>
-								)}
-							</div>
-							<div class="grid-body">
-								<h3>{venture.data.title}</h3>
-								{venture.data.description ? (
-									<p>{truncateShort(venture.data.description)}</p>
-								) : null}
-								<p class="grid-meta">
-									{formatDate(venture.data.publishedAt, lang)}
-								</p>
-							</div>
-						</a>
-					))}
-				</div>
-			</>
-		)
-	}
+	<ArchiveVentures lang={lang} server:defer>
+		<SectionSkeleton slot="fallback" variant="list" count={6} />
+	</ArchiveVentures>
 	</section>
 </Layout>
-

@@ -1,0 +1,100 @@
+---
+// PlatformsContent — deferred platforms groups (Phase 1 streaming +
+// skeletons). Fetches its own rows (getPlatforms(), live over
+// build-time, localised per-item for /bn/) and renders the three
+// group sections (music / social / professional) with the platform
+// rows. The platforms page shell keeps the back-link + h1 + intro and
+// the Person JSON-LD (sameAs from the build-time PLATFORMS — the live
+// rows are the same 17 today; see the page comment). Takes only `lang`
+// — no data props, so the island URL stays a short GET.
+import BrandIcon from "../BrandIcon.astro";
+import type { Platform } from "../../data/site";
+import { getPlatforms } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	localizeData,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+
+interface Props {
+	/** Page language. English at /platforms, Bangla at /bn/platforms. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+
+// Live rows (getPlatforms) over the build-time PLATFORMS fallback —
+// until the API `platforms` type exists this is the same 17 rows.
+const platformsRaw = await getPlatforms();
+const platforms = platformsRaw.map((p) => localizeData({ ...p }, lang));
+
+const groups: { key: Platform["group"]; title: string; blurb: string }[] = [
+	{
+		key: "music",
+		title: t.platformsMusic,
+		blurb: t.platformsMusicBlurb,
+	},
+	{
+		key: "social",
+		title: t.platformsSocial,
+		blurb: t.platformsSocialBlurb,
+	},
+	{
+		key: "professional",
+		title: t.platformsProfessional,
+		blurb: t.platformsProfessionalBlurb,
+	},
+];
+---
+
+{
+	groups.map((group) => {
+		const rows = platforms.filter((p) => p.group === group.key);
+		return (
+			<section class="glass section platform-group">
+				<h3>{group.title}</h3>
+				<p class="platform-blurb">{group.blurb}</p>
+				<div class="platform-grid">
+					{rows.map((platform) => (
+						<a
+							class="platform-row"
+							href={platform.url}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<span class="plat-icon">
+								<BrandIcon
+									icon={platform.icon}
+									name={platform.name}
+									size={22}
+									decorative
+								/>
+							</span>
+							<span class="plat-text">
+								<span class="plat-name">{platform.name}</span>
+								{(platform.subtitle ??
+									platform.handle ??
+									platform.note) && (
+									<span
+										class="plat-handle"
+										style="display:block;"
+									>
+										{platform.subtitle ??
+											platform.handle ??
+											platform.note}
+									</span>
+								)}
+							</span>
+							<span class="plat-arrow" aria-hidden="true">
+								↗
+							</span>
+						</a>
+					))}
+				</div>
+			</section>
+		);
+	})
+}

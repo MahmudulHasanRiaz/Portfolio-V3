@@ -2,41 +2,23 @@
 // All platforms (Bangla) — every verified profile, grouped, each a real
 // link. Group titles/blurbs from the dictionary; platform names,
 // handles and subtitles are proper nouns / the platform's own copy.
+//
+// STREAMING (Phase 1, PR #78): same as the English page — the shell
+// awaits ONLY the site settings; the three group sections are a
+// deferred server island (PlatformsContent) with a layout-matched
+// skeleton fallback. The Person JSON-LD sameAs is built from the
+// build-time PLATFORMS (see the English page comment).
 import Layout from "../../layouts/Layout.astro";
-import BrandIcon from "../../components/BrandIcon.astro";
-import { PROFILE, type Platform } from "../../data/site";
-import { getPlatforms } from "../../lib/content";
-import { applySiteCopy, getDict, langUrl, localizeData } from "../../lib/i18n";
+import PlatformsContent from "../../components/deferred/PlatformsContent.astro";
+import SectionSkeleton from "../../components/SectionSkeleton.astro";
+import { PROFILE, PLATFORMS } from "../../data/site";
+import { applySiteCopy, getDict, langUrl } from "../../lib/i18n";
 import { getSiteSettings } from "../../lib/settings";
 
 const lang = "bn" as const;
 const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
 
-// Live rows over the build-time fallback; bn overlay per row
-// (subtitle / handle / note from the API `bn`, English fallback).
-const platforms = (await getPlatforms()).map((p) =>
-	localizeData({ ...p }, lang),
-);
-
-const groups: { key: Platform["group"]; title: string; blurb: string }[] = [
-	{
-		key: "music",
-		title: t.platformsMusic,
-		blurb: t.platformsMusicBlurb,
-	},
-	{
-		key: "social",
-		title: t.platformsSocial,
-		blurb: t.platformsSocialBlurb,
-	},
-	{
-		key: "professional",
-		title: t.platformsProfessional,
-		blurb: t.platformsProfessionalBlurb,
-	},
-];
-
-const sameAs = platforms.flatMap((p) => [p.url]);
+const sameAs = PLATFORMS.flatMap((p) => [p.url]);
 const jsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Person",
@@ -61,52 +43,7 @@ const jsonLd = {
 		</p>
 	</section>
 
-	{
-		groups.map((group) => {
-			const rows = platforms.filter((p) => p.group === group.key);
-			return (
-				<section class="glass section platform-group">
-					<h3>{group.title}</h3>
-					<p class="platform-blurb">{group.blurb}</p>
-					<div class="platform-grid">
-						{rows.map((platform) => (
-							<a
-								class="platform-row"
-								href={platform.url}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<span class="plat-icon">
-									<BrandIcon
-										icon={platform.icon}
-										name={platform.name}
-										size={22}
-										decorative
-									/>
-								</span>
-								<span class="plat-text">
-									<span class="plat-name">{platform.name}</span>
-									{(platform.subtitle ??
-										platform.handle ??
-										platform.note) && (
-										<span
-											class="plat-handle"
-											style="display:block;"
-										>
-											{platform.subtitle ??
-												platform.handle ??
-												platform.note}
-										</span>
-									)}
-								</span>
-								<span class="plat-arrow" aria-hidden="true">
-									↗
-								</span>
-							</a>
-						))}
-					</div>
-				</section>
-			);
-		})
-	}
+	<PlatformsContent lang={lang} server:defer>
+		<SectionSkeleton slot="fallback" variant="platforms" />
+	</PlatformsContent>
 </Layout>

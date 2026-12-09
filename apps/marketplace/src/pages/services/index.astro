@@ -1,7 +1,7 @@
 ---
 import Layout from "../../layouts/Layout.astro";
-import ServiceCards from "../../components/ServiceCards.astro";
-import { getServices } from "../../lib/content";
+import ArchiveServices from "../../components/deferred/ArchiveServices.astro";
+import SectionSkeleton from "../../components/SectionSkeleton.astro";
 import { applySiteCopy, getDict, langUrl } from "../../lib/i18n";
 import { getSiteSettings } from "../../lib/settings";
 
@@ -10,13 +10,16 @@ import { getSiteSettings } from "../../lib/settings";
 // over build-time), reusing the homepage Services card + modal pattern
 // (ServiceCards.astro). Fixed strings from the dictionary (same keys
 // as the /bn/ archive).
+//
 // MARKETPLACE COPY: the service modal has no contact CTA (see
 // docs/MARKETPLACE.md) — ServiceCards resolves the marketplace
 // ServiceModal, so no contact link appears on this page.
+//
+// STREAMING (Phase 1, PR #78): the shell awaits ONLY the site settings.
+// The service-card grid is a deferred server island (ArchiveServices)
+// with a layout-matched skeleton fallback.
 const lang = "en" as const;
 const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
-
-const services = await getServices();
 ---
 
 <Layout
@@ -29,12 +32,8 @@ const services = await getServices();
 			<a class="back-link" href={langUrl("/", lang)}>{t.backHome}</a>
 		</p>
 		<h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;">{t.allServices}</h1>
-		{
-			services.length === 0 ? (
-				<p class="empty-state">{t.emptyServices}</p>
-			) : (
-				<ServiceCards services={services} lang={lang} />
-			)
-		}
+		<ArchiveServices lang={lang} server:defer>
+			<SectionSkeleton slot="fallback" variant="services-grid" count={5} />
+		</ArchiveServices>
 	</section>
 </Layout>

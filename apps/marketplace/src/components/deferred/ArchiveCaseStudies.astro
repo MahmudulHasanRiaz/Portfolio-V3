@@ -1,0 +1,89 @@
+---
+// ArchiveCaseStudies — deferred case-studies archive list (Phase 1
+// streaming + skeletons). Fetches its own rows (getCaseStudies(), live
+// over build-time) and renders the count + card grid (or the
+// empty-state). The archive page shell keeps the back-link + h1 and
+// renders a SectionSkeleton fallback while this island resolves. Takes
+// only `lang` — no data props, so the island URL stays a short GET.
+// Rows are localised per-item for /bn/ via localizeCaseStudy (a no-op
+// for "en" — the case-study `bn` overlay uses different DB keys, so it
+// needs its own remapping function). The unused `sizedThumb` helper
+// the page carried is dropped (dead code — never called here).
+import { getCaseStudies, truncateShort } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	langUrl,
+	localizeCaseStudy,
+	showingLabel,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+import ThumbImage from "../ThumbImage.astro";
+
+interface Props {
+	/** Page language. English at /case-studies, Bangla at /bn/case-studies. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+
+const studiesRaw = await getCaseStudies();
+const studies = studiesRaw.map((s) => ({
+	...s,
+	data: localizeCaseStudy(s.data, lang),
+}));
+---
+
+{studies.length > 0 && (
+	<p class="count-line">
+		{showingLabel(
+			t.showingCaseStudies,
+			studies.length,
+			studies.length,
+		)}
+	</p>
+)}
+{
+	studies.length === 0 ? (
+		<p class="empty-state">{t.emptyCaseStudies}</p>
+	) : (
+		<div class="card-grid">
+			{studies.map((s) => (
+				<a class="grid-card" data-astro-prefetch="hover" href={langUrl(`/case-studies/${s.data.slug}`, lang)}>
+					<div class="grid-thumb">
+						{s.data.thumbnailType === "video" && s.data.thumbnail ? (
+							<video
+								src={s.data.thumbnail}
+								aria-label={s.data.title}
+								muted
+								loop
+								playsinline
+								autoplay={s.data.thumbnailAutoplay !== false}
+								preload="metadata"
+							/>
+						) : s.data.thumbnail ? (
+							<ThumbImage
+								src={s.data.thumbnail}
+								alt={s.data.title}
+								widths={[360, 720, 1080]}
+								sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
+								width={800}
+								height={500}
+							/>
+						) : (
+							<span class="thumb-fallback" aria-hidden="true">
+								{s.data.title.charAt(0)}
+							</span>
+						)}
+					</div>
+					<div class="grid-body">
+						<h3>{s.data.title}</h3>
+						{s.data.description && <p>{truncateShort(s.data.description)}</p>}
+					</div>
+				</a>
+			))}
+		</div>
+	)
+}
