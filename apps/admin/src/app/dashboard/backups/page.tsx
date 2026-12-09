@@ -14,6 +14,12 @@
 // emails, lead details and token hashes: downloads stream through
 // the Worker (never a public URL) and every download / delete /
 // trigger is written to the audit log shown at the bottom.
+// Downloads go through fetch + blob (NOT a plain <a href> navigation):
+// one click on a plain anchor to an attachment URL made the browser
+// issue the download GET twice, so one click wrote two identical
+// audit rows (verified live 2026-12-09). A programmatic fetch is
+// issued exactly once by this code, so one click logs exactly one
+// row. Same pattern as the media page's bulk download.
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
@@ -75,6 +81,10 @@ function formatDate(iso: string | null): string {
 
 function shortKey(key: string): string {
   return key.replace(/^backups\//, "");
+}
+
+function fileName(key: string): string {
+  return key.slice(key.lastIndexOf("/") + 1) || "backup";
 }
 
 export default function BackupsPage() {
@@ -141,6 +151,45 @@ export default function BackupsPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete backup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // One fetch per click, saved via a blob URL — see the header note.
+  // The API logs one audit row per download request, so the request
+  // count IS the audit count: a plain <a href> navigation issued the
+  // GET twice for one click (two identical audit rows, live 2026-12-09).
+  const handleDownload = async (item: BackupItem) => {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/backups/download?key=${encodeURIComponent(item.key)}`,
+      );
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(data.error || "Could not download backup.");
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = fileName(item.key);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+      // Refresh the list + audit feed so the new row shows.
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not download backup.",
+      );
     } finally {
       setBusy(false);
     }
@@ -347,15 +396,16 @@ export default function BackupsPage() {
                     </div>
                   </div>
                   <Badge>{b.type === "db" ? "Database" : "Media"}</Badge>
-                  <a
-                    href={`/api/backups/download?key=${encodeURIComponent(b.key)}`}
-                    style={{ textDecoration: "none" }}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleDownload(b)}
+                    disabled={busy}
+                    title="Download backup"
                   >
-                    <Button variant="outline" size="sm">
-                      <Download size={14} style={{ marginRight: 4 }} />
-                      Download
-                    </Button>
-                  </a>
+                    <Download size={14} style={{ marginRight: 4 }} />
+                    Download
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
