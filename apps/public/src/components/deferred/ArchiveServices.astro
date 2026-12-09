@@ -1,0 +1,32 @@
+---
+// ArchiveServices — deferred services archive list (Phase 1 streaming
+// + skeletons). Fetches its own rows (getServices(), live over
+// build-time) and renders the service cards (or the empty-state). The
+// archive page shell keeps the back-link + h1 and renders a
+// SectionSkeleton fallback while this island resolves. Takes only
+// `lang` — no data props, so the island URL stays a short GET.
+// NOTE: services are not localised here — ServiceCards handles the bn
+// overlay internally, exactly as the archive page did.
+import ServiceCards from "../ServiceCards.astro";
+import { getServices } from "../../lib/content";
+import { applySiteCopy, getDict, type Lang } from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+
+interface Props {
+	/** Page language. English at /services, Bangla at /bn/services. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+
+const services = await getServices();
+---
+
+{
+	services.length === 0 ? (
+		<p class="empty-state">{t.emptyServices}</p>
+	) : (
+		<ServiceCards services={services} lang={lang} />
+	)
+}

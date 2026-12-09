@@ -5,12 +5,18 @@
 // stays the permanent canonical URL for that content. Fixed strings
 // from the dictionary (same keys as the /bn/ page), with the admin
 // site-copy overlay applied — same as every other page.
-// MARKETPLACE COPY: services are NOT fetched here — they were only
-// for Layout's contact modal select, which does not exist on this
-// copy. The Services section rows are fetched inside
-// KnowMeSections.
+//
+// STREAMING (Phase 1, PR #78): KnowMeSections fetches its own rows, so
+// it is deferred as a server island — the shell (head + header +
+// footer) renders immediately with a whole-page skeleton fallback,
+// then the island swaps the real sections in.
+//
+// MARKETPLACE COPY: services are NOT fetched here — they were only for
+// Layout's contact modal select, which does not exist on this copy.
+// The Services section rows are fetched inside KnowMeSections.
 import Layout from "../layouts/Layout.astro";
 import KnowMeSections from "../components/KnowMeSections.astro";
+import SectionSkeleton from "../components/SectionSkeleton.astro";
 import { applySiteCopy, getDict } from "../lib/i18n";
 import { getSiteSettings } from "../lib/settings";
 
@@ -24,5 +30,7 @@ const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
 	profile="knowme"
 	lang={lang}
 >
-	<KnowMeSections lang={lang} />
+	<KnowMeSections lang={lang} server:defer>
+		<SectionSkeleton slot="fallback" variant="knowme" />
+	</KnowMeSections>
 </Layout>

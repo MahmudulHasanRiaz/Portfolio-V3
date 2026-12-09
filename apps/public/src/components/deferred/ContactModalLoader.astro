@@ -1,0 +1,33 @@
+---
+// ContactModalLoader — deferred contact modal (Phase 1 streaming +
+// skeletons). Layout renders this (server:defer) instead of the
+// <ContactModal> directly, so no page frontmatter has to fetch services
+// for the modal any more: the shell stays settings-only and the modal
+// still gets the LIVE service list (previously pages that did not pass
+// services fell back to the build-time SERVICES list, which went stale
+// after an admin edit until the next build). The modal is hidden until
+// opened (it opens on the window "open-contact" event), so it renders
+// NO fallback — nothing visible is deferred. The island hydrates on
+// client:idle, exactly as the modal did before.
+import ContactModal from "../ContactModal";
+import { getServices } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	pickDict,
+	CONTACT_MODAL_DICT_KEYS,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+const services = await getServices();
+---
+
+<ContactModal lang={lang} dict={pickDict(t, CONTACT_MODAL_DICT_KEYS)} services={services} client:idle />

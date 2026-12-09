@@ -1,23 +1,19 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import ThumbImage from "../components/ThumbImage.astro";
 import Hero from "../components/Hero.astro";
 import Stats from "../components/Stats.astro";
-import Services from "../components/Services.astro";
-import ProjectsCarousel from "../components/ProjectsCarousel";
-import StackGlobe from "../components/StackGlobe";
 import Combined from "../components/Combined.astro";
 import ClientsWall from "../components/ClientsWall.astro";
 import KnowMeSections from "../components/KnowMeSections.astro";
-import { getProjects, getCaseStudies, getPosts, getServices, getTechnologies, formatDate, readingTimeFromText, truncateShort } from "../lib/content";
-import { applySiteCopy, getDict, langUrl, pickDict, PROJECTS_CAROUSEL_DICT_KEYS, STACK_GLOBE_DICT_KEYS, readingTimeLabel } from "../lib/i18n";
+import SectionSkeleton from "../components/SectionSkeleton.astro";
+import HomeServices from "../components/deferred/HomeServices.astro";
+import HomeProjects from "../components/deferred/HomeProjects.astro";
+import HomeCaseStudies from "../components/deferred/HomeCaseStudies.astro";
+import HomeStack from "../components/deferred/HomeStack.astro";
+import HomePosts from "../components/deferred/HomePosts.astro";
+import { applySiteCopy, getDict, langUrl } from "../lib/i18n";
 import { getSiteSettings } from "../lib/settings";
 import { resolveCanonicalBase } from "../lib/detail";
-import {
-	HOMEPAGE_CASE_STUDIES_LIMIT,
-	HOMEPAGE_POSTS_LIMIT,
-	HOMEPAGE_PROJECTS_LIMIT,
-} from "../lib/homepage-limits";
 import { PROFILE } from "../data/site";
 
 // Software Engineer profile — the conversion-focused homepage.
@@ -25,11 +21,25 @@ import { PROFILE } from "../data/site";
 // Combined "Beyond the code" → Clients → Latest posts → Footer.
 // (There is no separate Ventures or Releases section here — both live
 // inside Combined as mini-rows/chips, and in full on the Know Me page.)
+// Fixed strings come from the dictionary (same keys as the /bn/ page).
+//
 // MARKETPLACE COPY: there is no Contact section on this copy — the
 // page ends with Latest posts. See docs/MARKETPLACE.md.
-// Fixed strings come from the dictionary (same keys as the /bn/ page).
+//
+// STREAMING (Phase 1, PR #78): the shell awaits ONLY the site settings
+// (one memoised fetch — it also wakes Neon). Hero + Stats stay in the
+// shell (settings/stats only, memoised, no extra API calls; the hero is
+// above the fold and is the LCP element). Every data-driven section
+// below is an Astro server island (`server:defer`): the page renders
+// immediately with a layout-matched SectionSkeleton fallback, then the
+// browser fetches each island's HTML from /_server-islands/ and swaps
+// it in — no blank 8s wait on a cold Neon wake, no layout shift. The
+// islands fetch their own rows (each takes only `lang`, so the island
+// URL stays a short GET). Combined + ClientsWall already fetch their
+// own data, so they are deferred directly.
 const lang = "en" as const;
-const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+const settings = await getSiteSettings();
+const t = applySiteCopy(getDict(lang), lang, settings);
 
 // Primary identity (admin setting, Wave 2 A1): when the default is
 // "know-me", / BECOMES the Know Me page — it renders KnowMeSections
@@ -41,46 +51,10 @@ const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
 // Canonical site URL for the Person JSON-LD: admin setting
 // (site_url) when set, else the live workers.dev base — never the
 // old riaz.com.bd domain while the site lives on workers.dev.
-// (Moved above the content fetches: the primary-identity branch
-// below needs `settings` before deciding what to fetch.)
-const settings = await getSiteSettings();
 const siteUrl = resolveCanonicalBase(settings.siteUrl, Astro.url);
 
 const isKnowMe = settings.primaryIdentity === "know-me";
 const profile = isKnowMe ? "knowme" : "se";
-
-// The SE branch needs these rows; the Know Me branch fetches its own
-// rows inside KnowMeSections, so skip them there (no double fetch).
-// Services are fetched in BOTH branches: the SE branch's Services
-// section needs the live rows, and Layout accepts them as a prop.
-// Technologies are fetched in both branches too (the globe reads
-// them as a prop; the fetch falls back to build-time rows when the
-// live API is unreachable).
-// PR #46: the five content fetches are independent — run them
-// concurrently instead of stacking five API round trips. The Know Me
-// branch still skips projects/case-studies/posts (KnowMeSections
-// fetches its own rows there — no double fetch).
-const [projects, caseStudies, posts, services, technologies] =
-	await Promise.all([
-		isKnowMe ? Promise.resolve([]) : getProjects(),
-		isKnowMe ? Promise.resolve([]) : getCaseStudies(),
-		isKnowMe ? Promise.resolve([]) : getPosts(),
-		getServices(),
-		// Live stack techs over the build-time STACK fallback (globe reads
-		// them as a prop — the island itself cannot call getLiveCollection).
-		getTechnologies(),
-	]);
-
-const carouselProjects = projects.slice(0, HOMEPAGE_PROJECTS_LIMIT).map((p) => ({
-	slug: p.data.slug,
-	title: p.data.title,
-	description: p.data.description ?? "",
-	tags: p.data.tags ?? [],
-	techs: p.data.techs ?? [],
-	thumbnail: p.data.thumbnail ?? null,
-	thumbnailType: p.data.thumbnailType ?? null,
-	thumbnailAutoplay: p.data.thumbnailAutoplay ?? null,
-}));
 
 const personJsonLd = {
 	"@context": "https://schema.org",
@@ -88,7 +62,6 @@ const personJsonLd = {
 	name: PROFILE.name,
 	jobTitle: PROFILE.designations,
 	url: `${siteUrl}/`,
-	// MARKETPLACE COPY: no "email" field — no contact info on this copy.
 	inLanguage: "en",
 	address: { "@type": "PostalAddress", addressLocality: "Dhaka", addressCountry: "BD" },
 };
@@ -99,10 +72,11 @@ const personJsonLd = {
 	description={isKnowMe ? t.knowMeDescription : t.homeDescription}
 	profile={profile}
 	lang={lang}
-	services={services}
 >
 	{isKnowMe ? (
-		<KnowMeSections lang={lang} />
+		<KnowMeSections lang={lang} server:defer>
+			<SectionSkeleton slot="fallback" variant="knowme" />
+		</KnowMeSections>
 	) : (
 		<>
 			<script type="application/ld+json" set:html={JSON.stringify(personJsonLd)} />
@@ -111,184 +85,86 @@ const personJsonLd = {
 
 	<Stats lang={lang} />
 
-	<Services services={services} lang={lang} />
+	{/* Services.astro renders its heading from the PLAIN dictionary
+	    (getDict, no site-copy overlay) — the fallback must use the
+	    same source so the heading never changes on the swap. */}
+	<HomeServices lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="services"
+			id="services"
+			title={getDict(lang).servicesTitle}
+			viewAllHref={langUrl("/services", lang)}
+			viewAllLabel={getDict(lang).viewAllServices}
+			count={5}
+		/>
+	</HomeServices>
 
-	<section class="glass section" id="projects">
-		<div class="section-head">
-			<div>
-				<h2>{t.projectsTitle}</h2>
-			</div>
-			<a class="view-all" href={langUrl("/projects", lang)}>{t.viewAllProjects}</a>
-		</div>
-		{/* client:idle (not client:visible): the island hydrates on idle
-		    time after load, so the skeleton resolves to real cards
-		    even if the visitor never scrolls — with client:visible
-		    the section sat as a skeleton ("boro faka jayga") until
-		    it entered the viewport. The skeleton footprint now
-		    matches the real layout, so the swap has no jump. */}
-		{projects.length === 0 ? (
-			<p class="empty-state">{t.emptyProjects}</p>
-		) : (
-			<ProjectsCarousel projects={carouselProjects} lang={lang} dict={pickDict(t, PROJECTS_CAROUSEL_DICT_KEYS)} client:idle />
-		)}
-	</section>
+	<HomeProjects lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="cards"
+			id="projects"
+			title={t.projectsTitle}
+			viewAllHref={langUrl("/projects", lang)}
+			viewAllLabel={t.viewAllProjects}
+			count={6}
+		/>
+	</HomeProjects>
 
-	{
-		caseStudies.length > 0 ? (
-			<section class="glass section" id="case-studies">
-				<div class="section-head">
-					<div>
-						<h2>{t.caseStudiesTitle}</h2>
-					</div>
-					<a class="view-all" href={langUrl("/case-studies", lang)}>
-						{t.viewAllCaseStudies}
-					</a>
-				</div>
-				<div class="card-grid">
-					{caseStudies.slice(0, HOMEPAGE_CASE_STUDIES_LIMIT).map((cs) => (
-						<a class="grid-card" data-astro-prefetch="hover" href={langUrl(`/case-studies/${cs.data.slug}`, lang)}>
-							<div class="grid-thumb">
-								{cs.data.thumbnailType === "video" && cs.data.thumbnail ? (
-									<video
-										src={cs.data.thumbnail}
-										aria-label={cs.data.title}
-										muted
-										loop
-										playsinline
-										autoplay={cs.data.thumbnailAutoplay !== false}
-										preload="metadata"
-									/>
-								) : cs.data.thumbnail ? (
-									<ThumbImage
-										src={cs.data.thumbnail}
-										alt={cs.data.title}
-										widths={[360, 720, 1080]}
-										sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
-										width={800}
-										height={500}
-									/>
-								) : (
-									<span class="thumb-fallback" aria-hidden="true">
-										{cs.data.title.charAt(0)}
-									</span>
-								)}
-							</div>
-							<div class="grid-body">
-								<h3>{cs.data.title}</h3>
-								{cs.data.description ? <p>{truncateShort(cs.data.description)}</p> : null}
-								<span class="service-cue">{t.readCaseStudy}
-									<svg
-										width="15"
-										height="15"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										aria-hidden="true"
-									>
-										<line x1="5" y1="12" x2="19" y2="12" />
-										<polyline points="12 5 19 12 12 19" />
-									</svg>
-								</span>
-							</div>
-						</a>
-					))}
-				</div>
-			</section>
-		) : null
-	}
+	<HomeCaseStudies lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="cards"
+			id="case-studies"
+			title={t.caseStudiesTitle}
+			viewAllHref={langUrl("/case-studies", lang)}
+			viewAllLabel={t.viewAllCaseStudies}
+			count={3}
+		/>
+	</HomeCaseStudies>
 
-	<StackGlobe lang={lang} dict={pickDict(t, STACK_GLOBE_DICT_KEYS)} techs={technologies} client:visible />
+	<HomeStack lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="globe"
+			id="stack"
+			title={t.stackTitle}
+			viewAllHref={langUrl("/skills", lang)}
+			viewAllLabel={t.viewAllSkills}
+		/>
+	</HomeStack>
 
-	<Combined lang={lang} />
+	<Combined lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="combined"
+			sectionClass="section"
+			id="beyond"
+			title={t.beyondTitle}
+		/>
+	</Combined>
 
-	<ClientsWall lang={lang} />
+	<ClientsWall lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="wall"
+			id="clients"
+			title={t.clientsTitle}
+		/>
+	</ClientsWall>
 
-	<section class="glass section" id="posts">
-		<div class="section-head">
-			<div>
-				<h2>{t.latestPostsTitle}</h2>
-			</div>
-			<a class="view-all" href={langUrl("/posts", lang)}>{t.viewAllPosts}</a>
-		</div>
-		{posts.length === 0 ? (
-			<p class="empty-state">{t.emptyPosts}</p>
-		) : (
-			<div class="card-grid">
-				{posts.slice(0, HOMEPAGE_POSTS_LIMIT).map((post) => {
-					// Reading time is COMPUTED from the actual post text —
-					// build-time markdown body first, live API `content`
-					// second — never the stored value on its own. The API
-					// ships readingTime: 1 for every post, so trusting the
-					// stored value is what made every card say "1 min read".
-					// The stored value is only a fallback when no text
-					// exists at all.
-					const postText =
-						post.body ??
-						(post.data as { content?: string }).content ??
-						"";
-					const readingTime =
-						readingTimeFromText(postText) ??
-						post.data.readingTime ??
-						undefined;
-					return (
-						<a class="grid-card" data-astro-prefetch="hover" href={langUrl(`/posts/${post.data.slug}`, lang)}>
-							<div class="grid-thumb">
-								{post.data.thumbnailType === "video" && post.data.thumbnail ? (
-									<video
-										src={post.data.thumbnail}
-										aria-label={post.data.title}
-										muted
-										loop
-										playsinline
-										autoplay={post.data.thumbnailAutoplay !== false}
-										preload="metadata"
-									/>
-								) : post.data.thumbnail ? (
-									<ThumbImage
-										src={post.data.thumbnail}
-										alt={post.data.title}
-										widths={[360, 720, 1080]}
-										sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
-										width={800}
-										height={500}
-									/>
-								) : (
-									<span class="thumb-fallback" aria-hidden="true">
-										{post.data.title.charAt(0)}
-									</span>
-								)}
-							</div>
-							<div class="grid-body">
-								{post.data.tags?.[0] ? (
-									<div class="tag-row">
-										<button
-										type="button"
-										class="tag"
-										data-filter-link
-										data-filter-href={langUrl("/posts/", lang)}
-										data-filter-value={post.data.tags[0]}
-									>
-										{post.data.tags[0]}
-									</button>
-									</div>
-								) : null}
-								<h3>{post.data.title}</h3>
-								<p class="grid-meta">
-									{formatDate(post.data.publishedAt, lang)}
-									{readingTime ? ` · ${readingTimeLabel(readingTime, lang)}` : ""}
-								</p>
-							</div>
-						</a>
-					);
-				})}
-			</div>
-		)}
-	</section>
-	{/* MARKETPLACE COPY: the Contact section (ContactForm) was
-	    removed — the homepage ends with Latest posts. */}
+	<HomePosts lang={lang} server:defer>
+		<SectionSkeleton
+			slot="fallback"
+			variant="cards"
+			id="posts"
+			title={t.latestPostsTitle}
+			viewAllHref={langUrl("/posts", lang)}
+			viewAllLabel={t.viewAllPosts}
+			count={3}
+		/>
+	</HomePosts>
 		</>
 	)}
 </Layout>

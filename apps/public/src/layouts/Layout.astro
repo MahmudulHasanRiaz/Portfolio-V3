@@ -14,12 +14,11 @@ import { ClientRouter } from "astro:transitions";
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter.astro";
 import HomeButton from "../components/HomeButton.astro";
-import ContactModal from "../components/ContactModal";
+import ContactModalLoader from "../components/deferred/ContactModalLoader.astro";
 import { getSiteSettings } from "../lib/settings";
-import { applySiteCopy, enPath, getDict, langUrl, pickDict, CONTACT_MODAL_DICT_KEYS, SITE_HEADER_DICT_KEYS, type Lang } from "../lib/i18n";
+import { applySiteCopy, enPath, getDict, langUrl, pickDict, SITE_HEADER_DICT_KEYS, type Lang } from "../lib/i18n";
 import { resolveCanonicalBase, absUrl, stripMarkdown } from "../lib/detail";
 import { optimizedImageUrl } from "../lib/images";
-import { type Service } from "../data/site";
 
 interface Props {
 	title?: string;
@@ -46,10 +45,6 @@ interface Props {
 	    prop. Detail pages pass the item's flag; list/home pages omit
 	    it (indexable by default, subject to the global switch). */
 	indexable?: boolean;
-	/** Live-merged services (getServices()) for the contact modal's
-	    service select — pages that already fetch services pass them;
-	    pages that don't leave the modal on build-time SERVICES. */
-	services?: Service[];
 }
 
 const {
@@ -61,7 +56,6 @@ const {
 	ogType = "website",
 	canonical,
 	keywords,
-	services,
 	indexable,
 } = Astro.props;
 
@@ -329,7 +323,12 @@ const isHome =
 			</main>
 			<SiteFooter profile={effectiveProfile} lang={lang} dict={t} />
 		</div>
-		<ContactModal lang={lang} dict={pickDict(t, CONTACT_MODAL_DICT_KEYS)} services={services} client:idle />
+		{/* Contact modal — deferred server island (Phase 1, PR #78):
+		    ContactModalLoader fetches the LIVE service list itself,
+		    so no page frontmatter has to pass services any more and
+		    the modal never falls back to the stale build-time list.
+		    Hidden until opened; renders no fallback. */}
+		<ContactModalLoader lang={lang} server:defer />
 		{/* Floating home button — off-home pages only (see isHome
 		    above); the button itself is a plain link home, its
 		    inline script only controls when it is visible. */}

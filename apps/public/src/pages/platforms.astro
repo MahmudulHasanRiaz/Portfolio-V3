@@ -6,39 +6,27 @@
 // exactly: 2-column compact card grid (sm:grid-cols-2), per-platform
 // descriptive subtitle, diagonal ↗ arrow, group sub-lines.
 // Group titles/blurbs from the dictionary (same keys as the /bn/ page).
+//
+// STREAMING (Phase 1, PR #78): the shell awaits ONLY the site settings
+// (for the title/description + dict overlay). The three group sections
+// are a deferred server island (PlatformsContent) with a
+// layout-matched skeleton fallback. The Person JSON-LD sameAs is built
+// from the build-time PLATFORMS here (the live rows are the same 17
+// today — getPlatforms() merges live rows over this list — so the
+// shell JSON-LD is identical; an admin-added platform appears in the
+// groups immediately and in sameAs after the next build, the same
+// window as every other build-time fallback on the site).
 import Layout from "../layouts/Layout.astro";
-import BrandIcon from "../components/BrandIcon.astro";
-import { PROFILE, type Platform } from "../data/site";
-import { getPlatforms } from "../lib/content";
+import PlatformsContent from "../components/deferred/PlatformsContent.astro";
+import SectionSkeleton from "../components/SectionSkeleton.astro";
+import { PROFILE, PLATFORMS } from "../data/site";
 import { applySiteCopy, getDict, langUrl } from "../lib/i18n";
 import { getSiteSettings } from "../lib/settings";
 
 const lang = "en" as const;
 const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
 
-// Live rows (getPlatforms) over the build-time PLATFORMS fallback —
-// until the API `platforms` type exists this is the same 17 rows.
-const platforms = await getPlatforms();
-
-const groups: { key: Platform["group"]; title: string; blurb: string }[] = [
-	{
-		key: "music",
-		title: t.platformsMusic,
-		blurb: t.platformsMusicBlurb,
-	},
-	{
-		key: "social",
-		title: t.platformsSocial,
-		blurb: t.platformsSocialBlurb,
-	},
-	{
-		key: "professional",
-		title: t.platformsProfessional,
-		blurb: t.platformsProfessionalBlurb,
-	},
-];
-
-const sameAs = platforms.flatMap((p) => [p.url]);
+const sameAs = PLATFORMS.flatMap((p) => [p.url]);
 const jsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Person",
@@ -63,52 +51,7 @@ const jsonLd = {
 		</p>
 	</section>
 
-	{
-		groups.map((group) => {
-			const rows = platforms.filter((p) => p.group === group.key);
-			return (
-				<section class="glass section platform-group">
-					<h3>{group.title}</h3>
-					<p class="platform-blurb">{group.blurb}</p>
-					<div class="platform-grid">
-						{rows.map((platform) => (
-							<a
-								class="platform-row"
-								href={platform.url}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<span class="plat-icon">
-									<BrandIcon
-										icon={platform.icon}
-										name={platform.name}
-										size={22}
-										decorative
-									/>
-								</span>
-								<span class="plat-text">
-									<span class="plat-name">{platform.name}</span>
-									{(platform.subtitle ??
-										platform.handle ??
-										platform.note) && (
-										<span
-											class="plat-handle"
-											style="display:block;"
-										>
-											{platform.subtitle ??
-												platform.handle ??
-												platform.note}
-										</span>
-									)}
-								</span>
-								<span class="plat-arrow" aria-hidden="true">
-									↗
-								</span>
-							</a>
-						))}
-					</div>
-				</section>
-			);
-		})
-	}
+	<PlatformsContent lang={lang} server:defer>
+		<SectionSkeleton slot="fallback" variant="platforms" />
+	</PlatformsContent>
 </Layout>

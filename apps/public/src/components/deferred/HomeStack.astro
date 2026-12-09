@@ -1,0 +1,37 @@
+---
+// HomeStack — deferred homepage stack globe (Phase 1 streaming +
+// skeletons). Fetches its own rows (getTechnologies(), live over
+// build-time, bn overlay per tech) and renders the <StackGlobe
+// client:visible> island. The parent page renders a SectionSkeleton
+// fallback with the same heading + 440px globe circle while this island
+// resolves. Takes only `lang` — no data props, so the island URL stays
+// a short GET.
+import StackGlobe from "../StackGlobe";
+import { getTechnologies } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	localizeData,
+	pickDict,
+	STACK_GLOBE_DICT_KEYS,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+// Live stack techs over the build-time STACK fallback; bn overlay per
+// tech (name / use from the API `bn`, English fallback — `category` is
+// never overlaid, filter state keys stay English).
+const technologiesRaw = await getTechnologies();
+const technologies = technologiesRaw.map((tech) =>
+	localizeData({ ...tech }, lang),
+);
+---
+
+<StackGlobe lang={lang} dict={pickDict(t, STACK_GLOBE_DICT_KEYS)} techs={technologies} client:visible />

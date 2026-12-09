@@ -6,17 +6,19 @@
 // from the dictionary, with the admin site-copy overlay applied;
 // content rows localised per-item (bn overlay, English fallback)
 // inside the shared component.
-// Services are fetched here for Layout (contact modal select, A2) —
-// the section rows themselves are fetched inside KnowMeSections.
+//
+// STREAMING (Phase 1, PR #78): same as the English page —
+// KnowMeSections is a deferred server island with a whole-page
+// skeleton fallback; the modal is a deferred island inside Layout,
+// so this page no longer fetches services for it.
 import Layout from "../../layouts/Layout.astro";
 import KnowMeSections from "../../components/KnowMeSections.astro";
-import { getServices } from "../../lib/content";
+import SectionSkeleton from "../../components/SectionSkeleton.astro";
 import { applySiteCopy, getDict } from "../../lib/i18n";
 import { getSiteSettings } from "../../lib/settings";
 
 const lang = "bn" as const;
 const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
-const services = await getServices();
 ---
 
 <Layout
@@ -24,7 +26,8 @@ const services = await getServices();
 	description={t.knowMeDescription}
 	profile="knowme"
 	lang={lang}
-	services={services}
 >
-	<KnowMeSections lang={lang} />
+	<KnowMeSections lang={lang} server:defer>
+		<SectionSkeleton slot="fallback" variant="knowme" />
+	</KnowMeSections>
 </Layout>

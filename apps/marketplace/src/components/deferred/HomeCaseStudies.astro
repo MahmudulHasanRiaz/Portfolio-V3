@@ -1,0 +1,101 @@
+---
+// HomeCaseStudies — deferred homepage case-studies section (Phase 1
+// streaming + skeletons). Fetches its own rows (getCaseStudies(), live
+// over build-time, localised per-item for /bn/) and renders the whole
+// section — heading + view-all + the card grid — or nothing at all
+// when there are no case studies (the section is omitted, as before).
+// The parent page renders a SectionSkeleton fallback with the same
+// heading + 3-card skeleton grid while this island resolves. Takes
+// only `lang` — no data props, so the island URL stays a short GET.
+import ThumbImage from "../ThumbImage.astro";
+import { getCaseStudies, truncateShort } from "../../lib/content";
+import {
+	applySiteCopy,
+	getDict,
+	langUrl,
+	localizeData,
+	type Lang,
+} from "../../lib/i18n";
+import { getSiteSettings } from "../../lib/settings";
+import { HOMEPAGE_CASE_STUDIES_LIMIT } from "../../lib/homepage-limits";
+
+interface Props {
+	/** Page language. English at /, Bangla at /bn/. */
+	lang?: Lang;
+}
+
+const { lang = "en" } = Astro.props;
+const t = applySiteCopy(getDict(lang), lang, await getSiteSettings());
+const caseStudiesRaw = await getCaseStudies();
+const caseStudies = caseStudiesRaw.map((cs) => ({
+	...cs,
+	data: localizeData(cs.data, lang),
+}));
+---
+
+{
+	caseStudies.length > 0 ? (
+		<section class="glass section" id="case-studies">
+			<div class="section-head">
+				<div>
+					<h2>{t.caseStudiesTitle}</h2>
+				</div>
+				<a class="view-all" href={langUrl("/case-studies", lang)}>
+					{t.viewAllCaseStudies}
+				</a>
+			</div>
+			<div class="card-grid">
+				{caseStudies.slice(0, HOMEPAGE_CASE_STUDIES_LIMIT).map((cs) => (
+					<a class="grid-card" data-astro-prefetch="hover" href={langUrl(`/case-studies/${cs.data.slug}`, lang)}>
+						<div class="grid-thumb">
+							{cs.data.thumbnailType === "video" && cs.data.thumbnail ? (
+								<video
+									src={cs.data.thumbnail}
+									aria-label={cs.data.title}
+									muted
+									loop
+									playsinline
+									autoplay={cs.data.thumbnailAutoplay !== false}
+									preload="metadata"
+								/>
+							) : cs.data.thumbnail ? (
+								<ThumbImage
+									src={cs.data.thumbnail}
+									alt={cs.data.title}
+									widths={[360, 720, 1080]}
+									sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 360px"
+									width={800}
+									height={500}
+								/>
+							) : (
+								<span class="thumb-fallback" aria-hidden="true">
+									{cs.data.title.charAt(0)}
+								</span>
+							)}
+						</div>
+						<div class="grid-body">
+							<h3>{cs.data.title}</h3>
+							{cs.data.description ? <p>{truncateShort(cs.data.description)}</p> : null}
+							<span class="service-cue">{t.readCaseStudy}
+								<svg
+									width="15"
+									height="15"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<line x1="5" y1="12" x2="19" y2="12" />
+									<polyline points="12 5 19 12 12 19" />
+								</svg>
+							</span>
+						</div>
+					</a>
+				))}
+			</div>
+		</section>
+	) : null
+}
