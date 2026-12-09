@@ -32,28 +32,24 @@
 //   limiter in lib/rate-limit.ts) sit on download + trigger only;
 //   list/config/audit are authenticated, low-volume reads.
 //
-// R2 access reuses the media pattern (S3 SDK, c.env first,
-// process.env fallback) but with its OWN client and bucket: the
-// media bucket is public and must never hold dumps, so the backup
-// bucket is `R2_BACKUP_BUCKET` (default `portfolio-v3-backups`) and
-// the credentials may be overridden with
-// `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY` when the
-// media token is not scoped to the backups bucket. No R2 binding in
-// wrangler.jsonc is needed — the S3-SDK path is the established one.
+// R2 access uses the Cloudflare-native R2 bucket binding
+// (`BACKUP_BUCKET` → `portfolio-v3-backups`, declared in
+// wrangler.jsonc) — NOT the S3 SDK. The SDK path was removed
+// 2026-12-09: its ListObjectsV2 response parsing needs DOMParser,
+// which does not exist in the Workers runtime, so every list failed
+// with a 502 ("R2 list failed: DOMParser is not defined at
+// parseXML") while the route misleadingly blamed the R2 credentials.
+// The binding needs no token or endpoint. The media bucket is public
+// and must never hold dumps, so the backup bucket stays separate
+// (`R2_BACKUP_BUCKET` only names it for the config inventory,
+// default `portfolio-v3-backups`).
 //
-// Env: R2_ENDPOINT / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY /
-// R2_BUCKET (media, for the config inventory) / R2_BACKUP_BUCKET /
-// R2_BACKUP_ACCESS_KEY_ID / R2_BACKUP_SECRET_ACCESS_KEY /
-// GH_BACKUP_DISPATCH_TOKEN. DATABASE_URL / BETTER_AUTH_SECRET are
-// needed by requireAuth, as on every other admin route.
+// Env: BACKUP_BUCKET (R2 binding) / R2_BUCKET (media, for the config
+// inventory) / R2_BACKUP_BUCKET / GH_BACKUP_DISPATCH_TOKEN.
+// DATABASE_URL / BETTER_AUTH_SECRET are needed by requireAuth, as on
+// every other admin route.
 import { Hono } from "hono";
 import type { Context } from "hono";
-import {
-  DeleteObjectCommand,
-  GetObjectCommand,
-  ListObjectsV2Command,
-  S3Client,
-} from "@aws-sdk/client-s3";
 import { desc, sql } from "drizzle-orm";
 import { backupEvents } from "@repo/database/schema";
 import { getApiDb } from "../../db";
@@ -70,13 +66,9 @@ type Env = {
   Bindings: {
     DATABASE_URL?: string;
     BETTER_AUTH_SECRET?: string;
-    R2_ENDPOINT?: string;
-    R2_ACCESS_KEY_ID?: string;
-    R2_SECRET_ACCESS_KEY?: string;
+    BACKUP_BUCKET?: R2Bucket;
     R2_BUCKET?: string;
     R2_BACKUP_BUCKET?: string;
-    R2_BACKUP_ACCESS_KEY_ID?: string;
-    R2_BACKUP_SECRET_ACCESS_KEY?: string;
     GH_BACKUP_DISPATCH_TOKEN?: string;
   };
 };
@@ -106,34 +98,76 @@ function envValue(c: Context<Env>, name: keyof Env["Bindings"]): string {
   return (c.env?.[name] as string | undefined) ?? process.env[name] ?? "";
 }
 
-// ─── R2 (backup bucket; own lazy client, NOT the media singleton) ───
+// ─── R2 (backup bucket; Cloudflare-native binding, no S3 SDK) ────
+// The binding is read off c.env per request — no module-level client
+// to cache (the old S3Client singleton also kept stale credentials
+// across secret rotations in warm isolates).
 
-let backupS3: S3Client | null = null;
-let backupBucketName = "";
-
-function getBackupS3(c: Context<Env>): { client: S3Client; bucket: string } {
-  if (backupS3) return { client: backupS3, bucket: backupBucketName };
-  const endpoint = envValue(c, "R2_ENDPOINT");
-  const accessKeyId =
-    envValue(c, "R2_BACKUP_ACCESS_KEY_ID") || envValue(c, "R2_ACCESS_KEY_ID");
-  const secretAccessKey =
-    envValue(c, "R2_BACKUP_SECRET_ACCESS_KEY") ||
-    envValue(c, "R2_SECRET_ACCESS_KEY");
-  if (!endpoint || !accessKeyId || !secretAccessKey) {
+function getBackupBucket(c: Context<Env>): {
+  bucket: R2Bucket;
+  bucketName: string;
+} {
+  const bucket = c.env?.BACKUP_BUCKET;
+  if (!bucket) {
     throw new Error(
-      "Backup storage is not configured on the API worker.",
+      "Backup storage is not configured on the API worker (R2 binding BACKUP_BUCKET is missing).",
     );
   }
-  backupBucketName =
-    envValue(c, "R2_BACKUP_BUCKET") || BACKUP_BUCKET_DEFAULT;
-  backupS3 = new S3Client({
-    region: "auto",
-    endpoint,
-    credentials: { accessKeyId, secretAccessKey },
-    forcePathStyle: true,
-    requestChecksumCalculation: "WHEN_REQUIRED",
-  });
-  return { client: backupS3, bucket: backupBucketName };
+  return {
+    bucket,
+    bucketName: envValue(c, "R2_BACKUP_BUCKET") || BACKUP_BUCKET_DEFAULT,
+  };
+}
+
+// List every object under backups/ through the binding. Exported for
+// tests: the binding's list() is Cloudflare-native (no XML parsing),
+// so a mock R2Bucket is a faithful stand-in for the real one.
+export async function listBackupItems(
+  bucket: R2Bucket,
+): Promise<BackupItem[]> {
+  const items: BackupItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({
+      prefix: "backups/",
+      limit: 1000,
+      cursor,
+    });
+    for (const obj of page.objects) {
+      if (!obj.key || obj.key.endsWith("/")) continue;
+      if (!isValidBackupKey(obj.key)) continue;
+      items.push({
+        key: obj.key,
+        type: backupType(obj.key),
+        size: obj.size,
+        lastModified: obj.uploaded ? obj.uploaded.toISOString() : null,
+      });
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor && items.length < MAX_LISTED);
+  items.sort((a, b) =>
+    (b.lastModified ?? "").localeCompare(a.lastModified ?? ""),
+  );
+  return items.slice(0, MAX_LISTED);
+}
+
+export async function getBackupObject(
+  bucket: R2Bucket,
+  key: string,
+): Promise<R2ObjectBody | null> {
+  return bucket.get(key);
+}
+
+export async function deleteBackupObject(
+  bucket: R2Bucket,
+  key: string,
+): Promise<void> {
+  await bucket.delete(key);
+}
+
+async function listBackups(c: Context<Env>): Promise<BackupItem[]> {
+  const { bucket } = getBackupBucket(c);
+  return listBackupItems(bucket);
 }
 
 // ─── Auth + key validation ─────────────────────────────────────────────
@@ -200,43 +234,6 @@ async function logEvent(
   }
 }
 
-async function listBackups(
-  c: Context<Env>,
-): Promise<BackupItem[]> {
-  const { client, bucket } = getBackupS3(c);
-  const items: BackupItem[] = [];
-  let continuationToken: string | undefined;
-  do {
-    const res = await client.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: "backups/",
-        MaxKeys: 1000,
-        ContinuationToken: continuationToken,
-      }),
-    );
-    for (const obj of res.Contents ?? []) {
-      if (!obj.Key || obj.Key.endsWith("/")) continue;
-      if (!isValidBackupKey(obj.Key)) continue;
-      items.push({
-        key: obj.Key,
-        type: backupType(obj.Key),
-        size: obj.Size ?? 0,
-        lastModified: obj.LastModified
-          ? obj.LastModified.toISOString()
-          : null,
-      });
-    }
-    continuationToken = res.IsTruncated
-      ? res.NextContinuationToken
-      : undefined;
-  } while (continuationToken && items.length < MAX_LISTED);
-  items.sort((a, b) =>
-    (b.lastModified ?? "").localeCompare(a.lastModified ?? ""),
-  );
-  return items.slice(0, MAX_LISTED);
-}
-
 function handleError(err: unknown, fallback: string) {
   if (err instanceof UnauthorizedError) {
     return { status: 401 as const, body: { error: err.message } };
@@ -272,15 +269,17 @@ app.get("/", async (c) => {
     try {
       backups = await listBackups(c);
     } catch (err) {
-      // The R2 token may be scoped to the media bucket only — say so
-      // plainly instead of a bare 500, so the admin knows the fix
-      // (widen the token scope in Cloudflare, or set separate
-      // R2_BACKUP_* Worker secrets).
+      // The binding read failed (missing binding, or R2 itself
+      // unreachable). Name the underlying error instead of blaming
+      // the credentials: the old message did that for every failure,
+      // including the 2026-12-09 DOMParser bug, and sent the
+      // token-scope investigation down the wrong path for days.
       console.error("[Admin Backups API] R2 list failed:", err);
+      const detail =
+        err instanceof Error && err.name ? ` (${err.name})` : "";
       return c.json(
         {
-          error:
-            "Backup storage is not reachable with the API worker's R2 credentials — check that the token covers the portfolio-v3-backups bucket.",
+          error: `Backup storage is not reachable${detail} — check the API worker's R2 bucket binding (BACKUP_BUCKET → portfolio-v3-backups).`,
         },
         502,
       );
@@ -317,7 +316,7 @@ app.get("/", async (c) => {
 app.get("/config", async (c) => {
   try {
     await requireSuperAdmin(c);
-    const { bucket } = getBackupS3(c);
+    const { bucketName } = getBackupBucket(c);
     let tableCount: number | null = null;
     try {
       const db = getApiDb();
@@ -333,7 +332,7 @@ app.get("/config", async (c) => {
       success: true,
       config: {
         buckets: {
-          backups: bucket,
+          backups: bucketName,
           media:
             envValue(c, "R2_BUCKET") || MEDIA_BUCKET_DEFAULT,
         },
@@ -391,38 +390,32 @@ app.get("/download", downloadLimiter, async (c) => {
     if (!isValidBackupKey(key)) {
       return c.json({ error: "Invalid backup key" }, 400);
     }
-    const { client, bucket } = getBackupS3(c);
-    let obj;
+    const { bucket } = getBackupBucket(c);
+    // The binding's get() returns null for a missing key (no throw),
+    // unlike the S3 SDK's NoSuchKey error.
+    let obj: R2ObjectBody | null;
     try {
-      obj = await client.send(
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
-      );
+      obj = await getBackupObject(bucket, key);
     } catch (err) {
-      const name = err instanceof Error ? err.name : "";
-      if (name === "NoSuchKey" || name === "NotFound") {
-        return c.json({ error: "Backup not found" }, 404);
-      }
       console.error("[Admin Backups API] R2 download failed:", err);
       return c.json({ error: "Failed to fetch backup from storage" }, 502);
     }
-    if (!obj.Body) {
-      return c.json({ error: "Failed to fetch backup from storage" }, 502);
+    if (!obj) {
+      return c.json({ error: "Backup not found" }, 404);
     }
     await logEvent(actorEmail, "download", key);
     const filename = safeFilename(baseName(key));
     const headers = new Headers();
     headers.set(
       "Content-Type",
-      obj.ContentType || "application/octet-stream",
+      obj.httpMetadata?.contentType || "application/octet-stream",
     );
     headers.set(
       "Content-Disposition",
       `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
     );
-    if (obj.ContentLength !== undefined) {
-      headers.set("Content-Length", String(obj.ContentLength));
-    }
-    return new Response(obj.Body as ReadableStream, {
+    headers.set("Content-Length", String(obj.size));
+    return new Response(obj.body, {
       status: 200,
       headers,
     });
@@ -457,10 +450,8 @@ app.delete("/", async (c) => {
         );
       }
     }
-    const { client, bucket } = getBackupS3(c);
-    await client.send(
-      new DeleteObjectCommand({ Bucket: bucket, Key: key }),
-    );
+    const { bucket } = getBackupBucket(c);
+    await deleteBackupObject(bucket, key);
     await logEvent(actorEmail, "delete", key);
     return c.json({ success: true, deleted: key });
   } catch (err) {
