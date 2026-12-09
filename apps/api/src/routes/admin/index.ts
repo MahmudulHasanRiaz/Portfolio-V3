@@ -4,6 +4,10 @@
 // call requireAuth (see lib/admin-auth) — there is no middleware
 // cookie-presence check in Hono.
 import { Hono } from "hono";
+import {
+  requireAdminRole,
+  requireMediaRole,
+} from "../../lib/admin-auth";
 import contentRoutes from "./content";
 import directoryRoutes from "./directory";
 import educationRoutes from "./education";
@@ -43,6 +47,32 @@ type Env = {
 };
 
 const app = new Hono<Env>();
+
+// Role gate (B-C1/B-H2): a session alone is NOT enough. Every admin
+// route below requires an active internal user holding admin /
+// super_admin — a self-registered account has a `users` row but no
+// roles, so it gets 403 everywhere. Verified Hono semantics: middleware
+// registered here (before the app.route() mounts) applies to the
+// mounted sub-routers, and c.req.path is the full request path.
+// Exclusions (deliberate, each with its own gate or none needed):
+// - /cron/*: x-cron-secret gate, no session (also called by the Worker
+//   scheduled handler) — untouched.
+// - POST /abandoned: public lead capture, intentionally unauthenticated.
+// - GET / (admin root): trivial fingerprint endpoint, left as-is (B-L10).
+// - /media/*: keeps the media_manager role (upload/download handlers
+//   already gate to it).
+app.use(async (c, next) => {
+  const path = c.req.path.replace(/\/$/, "") || "/";
+  if (path.startsWith("/api/admin/cron/")) return next();
+  if (path === "/api/admin/abandoned" && c.req.method === "POST") {
+    return next();
+  }
+  if (path === "/api/admin") return next();
+  if (path === "/api/admin/media" || path.startsWith("/api/admin/media/")) {
+    return requireMediaRole(c, next);
+  }
+  return requireAdminRole(c, next);
+});
 
 app.get("/", (c) => c.json({ ok: true, service: "portfolio-v3-api-admin" }));
 
