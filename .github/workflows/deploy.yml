@@ -13,6 +13,10 @@
 #   CLOUDFLARE_API_TOKEN — a Cloudflare API token with Workers deploy
 #   permissions (the "Edit Cloudflare Workers" template). The account ID
 #   is hardcoded below (it is not a secret).
+#   ASTRO_KEY — the stable server-island encryption key for the public
+#   and marketplace Astro apps (see the env note below). Generate once
+#   with `npx astro create-key` and store the printed value as a repo
+#   Actions secret named ASTRO_KEY. Never commit the value to git.
 #
 # The build uses a placeholder DATABASE_URL (same as CI): the build only
 # validates the format; no real database is needed. Each worker reads
@@ -47,6 +51,21 @@ jobs:
       # Placeholder, same as CI (see the header note).
       DATABASE_URL: postgresql://user:pass@localhost:5432/ci
       NEXT_TELEMETRY_DISABLED: "1"
+      # Stable server-island encryption key (Astro `server:defer`,
+      # Phase 1 streaming). Astro encrypts each island's props and
+      # component export with a 256-bit AES-GCM key baked into the
+      # build manifest; without ASTRO_KEY every build mints a fresh
+      # random key, so edge-cached shells rendered before a deploy
+      # carry island URLs the new worker cannot decrypt (400, and the
+      # skeleton fallback stays for up to 1 h until the shell cache
+      # expires). A stable key makes pre-deploy shells keep working
+      # after a deploy. Build-time only — it is NOT needed as a
+      # Worker runtime secret. If the secret is not set yet, the
+      # build falls back to a fresh random key (today's behaviour),
+      # so uploading this file before creating the secret is safe;
+      # the fix takes effect on the first deploy after the secret
+      # exists.
+      ASTRO_KEY: ${{ secrets.ASTRO_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
