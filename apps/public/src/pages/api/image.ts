@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import {
 	clampImageWidth,
-	isFilesRiazUrl,
+	isOptimizableRemoteUrl,
 	IMAGE_QUALITY,
 } from "../../lib/images";
 
@@ -19,8 +19,10 @@ import {
 // change needed when a new image is added.
 //
 // Safety, in order:
-//   - STRICT allowlist: only https://files.riaz.com.bd/* is ever
-//     fetched or transformed. Anything else is never proxied — a
+//   - STRICT allowlist: only the admin-managed origins
+//     (https://files.riaz.com.bd/* and the R2 public bucket,
+//     pub-….r2.dev — see REMOTE_IMAGE_HOSTS in lib/images.ts) are
+//     ever fetched or transformed. Anything else is never proxied — a
 //     well-formed foreign URL 302s to itself (the browser would
 //     fetch it anyway; no quota is spent), anything malformed 400s.
 //     Without this the route would be an open proxy burning the
@@ -117,7 +119,7 @@ export const GET: APIRoute = async ({ request }) => {
 	} catch {
 		return Response.json({ error: "Invalid u parameter" }, { status: 400 });
 	}
-	if (!isFilesRiazUrl(original.href)) {
+	if (!isOptimizableRemoteUrl(original.href)) {
 		// Well-formed but off-allowlist: never fetch it, never spend
 		// quota on it — send the browser straight to the original.
 		// (A non-http(s) URL has nowhere to redirect to: 400.)
