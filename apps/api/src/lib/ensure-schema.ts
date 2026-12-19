@@ -350,3 +350,48 @@ export function ensureExperienceEntries(db: ApiDb): Promise<void> {
   }
   return experienceEntriesTable;
 }
+
+// 0045 (packages/database/drizzle/0045_batch_a_lead_path.sql):
+// abandoned-lead lifecycle columns on `abandoned_leads` —
+// `status` (NULL/'abandoned' = active capture, 'converted' after
+// the contact submits), `converted_lead_id`, `phone_normalized`
+// (digits-only BD form the dedupe matches on), `first_seen_at`,
+// `updated_at`. All nullable, no default, no backfill here: the
+// reviewed migration 0045 dedupes existing rows, backfills
+// first_seen_at/updated_at from captured_at and adds the unique
+// partial indexes + data guards. This ensure only guarantees the
+// columns exist so deployed code never queries a missing column
+// before the migration runs. Await this before any query that
+// reads or writes the lifecycle columns (public capture, lead
+// convert-on-submit, admin Recovery list).
+let abandonedLifecycleColumns: Promise<void> | null = null;
+
+export function ensureAbandonedLifecycle(db: ApiDb): Promise<void> {
+  if (!abandonedLifecycleColumns) {
+    abandonedLifecycleColumns = (async () => {
+      try {
+        await db.execute(
+          sql`ALTER TABLE "abandoned_leads" ADD COLUMN IF NOT EXISTS "status" text`,
+        );
+        await db.execute(
+          sql`ALTER TABLE "abandoned_leads" ADD COLUMN IF NOT EXISTS "converted_lead_id" uuid REFERENCES "leads"("id") ON DELETE SET NULL`,
+        );
+        await db.execute(
+          sql`ALTER TABLE "abandoned_leads" ADD COLUMN IF NOT EXISTS "phone_normalized" text`,
+        );
+        await db.execute(
+          sql`ALTER TABLE "abandoned_leads" ADD COLUMN IF NOT EXISTS "first_seen_at" timestamp with time zone`,
+        );
+        await db.execute(
+          sql`ALTER TABLE "abandoned_leads" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone`,
+        );
+      } catch (err) {
+        // A transient failure must not poison the isolate: clear the
+        // guard so the next request retries.
+        abandonedLifecycleColumns = null;
+        throw err;
+      }
+    })();
+  }
+  return abandonedLifecycleColumns;
+}

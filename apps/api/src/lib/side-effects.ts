@@ -31,10 +31,12 @@
 // one search_index row per entity, with fresh data) without depending on a
 // unique constraint that does not exist in the migrations.
 
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import {
+  abandonedLeads,
   caseStudies,
   faqs,
+  leadActivities,
   pageViews,
   pages,
   posts,
@@ -50,6 +52,7 @@ import {
 } from "@repo/database/schema";
 import type { ApiDb } from "../db";
 import {
+  ensureAbandonedLifecycle,
   ensureBnSeoFields,
   ensurePerItemIndexing,
 } from "./ensure-schema";
@@ -685,4 +688,96 @@ export async function linkPageViewsToLead(
   })();
   if (waitUntil) waitUntil(promise);
   return promise;
+}
+
+// ─── 5. Lead activity log + abandoned-lead conversion ───────────────────────
+
+/**
+ * ActivityRepository.log, re-implemented with direct Drizzle calls.
+ * Moved here from routes/admin/leads/helpers.ts so the public lead
+ * path logs the same activity trail as the admin create path.
+ * Unlike the other side effects this one CAN throw (raw insert) —
+ * callers that must not fail their request wrap it.
+ */
+export async function logActivity(
+  db: ApiDb,
+  leadId: string,
+  activityType: string,
+  description: string,
+  createdBy: string | null,
+  metadata?: Record<string, unknown> | null,
+): Promise<void> {
+  await db.insert(leadActivities).values({
+    leadId,
+    activityType,
+    description,
+    metadata: metadata ?? null,
+    createdBy,
+  });
+}
+
+/**
+ * Digits-only Bangladeshi mobile form (8801XXXXXXXXX) used as the
+ * abandoned-lead dedupe/convert match key. Accepts the two shapes
+ * the site validates (01XXXXXXXXX, +8801XXXXXXXXX, spaces/hyphens
+ * ignored); anything else returns null. Mirrors the SQL backfill in
+ * drizzle/0045_batch_a_lead_path.sql.
+ */
+export function normalizeBdPhoneDigits(
+  phone: string | null | undefined,
+): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (/^8801\d{9}$/.test(digits)) return digits;
+  if (/^01\d{9}$/.test(digits)) return `88${digits}`;
+  return null;
+}
+
+/**
+ * Mark active abandoned captures for this contact as converted now
+ * that the visitor has actually submitted. Matches on lower(email)
+ * OR phone_normalized. Best-effort, never throws: a conversion
+ * failure must never fail a real lead submission (the lead row is
+ * already inserted; the capture simply stays in the Recovery queue
+ * until staff clear it).
+ */
+export async function convertAbandonedForLead(
+  db: ApiDb,
+  leadId: string,
+  email: string | null,
+  phoneNormalized: string | null,
+): Promise<void> {
+  try {
+    if (!email && !phoneNormalized) return;
+    await ensureAbandonedLifecycle(db);
+    const contactMatch = [];
+    if (email) {
+      contactMatch.push(
+        sql`lower(${abandonedLeads.email}) = ${email.trim().toLowerCase()}`,
+      );
+    }
+    if (phoneNormalized) {
+      contactMatch.push(
+        eq(abandonedLeads.phoneNormalized, phoneNormalized),
+      );
+    }
+    await db
+      .update(abandonedLeads)
+      .set({
+        status: "converted",
+        convertedLeadId: leadId,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          or(
+            isNull(abandonedLeads.status),
+            eq(abandonedLeads.status, "abandoned"),
+          ),
+          or(...contactMatch),
+        ),
+      );
+  } catch (err) {
+    console.error("[Abandoned] Failed to convert captures for lead:", err);
+  }
 }

@@ -10,11 +10,28 @@ import * as schema from "@repo/database/schema";
 
 let cached: ReturnType<typeof drizzle<typeof schema>> | null = null;
 
+/**
+ * Masked connection target for logs: host + database name ONLY.
+ * Credentials are never read, let alone logged. This exists so a
+ * split-database misconfiguration (api writing one DB, admin
+ * reading another) is visible in the boot log instead of hiding
+ * behind opaque dashboard secrets.
+ */
+function maskedDbTarget(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.hostname}${parsed.pathname}`;
+  } catch {
+    return "(unparseable DATABASE_URL)";
+  }
+}
+
 export function getApiDb() {
   if (cached) return cached;
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
   cached = drizzle(neon(url), { schema });
+  console.log(`[db] api target ${maskedDbTarget(url)}`);
   return cached;
 }
 

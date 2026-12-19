@@ -20,7 +20,8 @@ import {
   uuidParam,
   validateBody,
 } from "../../../lib/validate";
-import { Env, errorMessage, logActivity } from "./helpers";
+import { Env, errorMessage } from "./helpers";
+import { logActivity } from "../../../lib/side-effects";
 
 const app = new Hono<Env>();
 
