@@ -268,12 +268,30 @@ const designations =
 							typeof data.faviconUrl === "string" &&
 							data.faviconUrl
 						) {
+							// Match Layout.astro: an admin raster favicon on
+							// an admin-managed origin (RustFS or R2) is served
+							// via /api/image at 64px, never as the raw upload.
+							var next = data.faviconUrl;
+							try {
+								var u = new URL(next, location.origin);
+								if (
+									u.protocol === "https:" &&
+									(u.hostname === "files.riaz.com.bd" ||
+										u.hostname ===
+											"pub-d9ea4c7692ee4f9994115a16899922b0.r2.dev")
+								) {
+									next =
+										"/api/image?u=" +
+										encodeURIComponent(next) +
+										"&w=64";
+								}
+							} catch (e) {}
 							var link = document.querySelector('link[rel="icon"]');
-							if (
-								link &&
-								link.getAttribute("href") !== data.faviconUrl
-							) {
-								link.setAttribute("href", data.faviconUrl);
+							if (link && link.getAttribute("href") !== next) {
+								link.setAttribute("href", next);
+								if (next.slice(-4) !== ".svg") {
+									link.removeAttribute("type");
+								}
 							}
 						}
 					})

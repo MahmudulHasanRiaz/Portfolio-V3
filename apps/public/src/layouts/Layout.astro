@@ -18,7 +18,7 @@ import ContactModalLoader from "../components/deferred/ContactModalLoader.astro"
 import { getSiteSettings } from "../lib/settings";
 import { applySiteCopy, enPath, getDict, langUrl, pickDict, SITE_HEADER_DICT_KEYS, type Lang } from "../lib/i18n";
 import { resolveCanonicalBase, absUrl, stripMarkdown } from "../lib/detail";
-import { optimizedImageUrl } from "../lib/images";
+import { isOptimizableRemoteUrl, optimizedImageUrl } from "../lib/images";
 
 interface Props {
 	title?: string;
@@ -112,7 +112,17 @@ const ogImageUrl =
 			`${Astro.url.origin}/speaker.jpg`);
 
 // Favicon: admin-managed URL wins, repo default /favicon.svg otherwise.
-const faviconUrl = settings.faviconUrl ?? "/favicon.svg";
+// An admin raster favicon is served through /api/image at 64px (180px
+// for apple-touch) — the raw admin upload measured 254 KB on every
+// page (2026-12-07). The type attribute is emitted only for the SVG
+// fallback: a transformed raster's format is negotiated per browser
+// (AVIF/WebP/JPEG), so any fixed type would be wrong somewhere.
+const faviconUrl =
+	optimizedImageUrl(settings.faviconUrl, 64) ?? "/favicon.svg";
+const appleTouchUrl = isOptimizableRemoteUrl(settings.faviconUrl)
+	? optimizedImageUrl(settings.faviconUrl, 180)
+	: undefined;
+const faviconIsSvg = faviconUrl.endsWith(".svg");
 
 // --- Multilingual SEO (one URL per language, hreflang cluster) --------
 // Canonical = this page's OWN absolute URL, never the other language's
@@ -162,7 +172,16 @@ const isHome =
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content={pageDescription} />
 		{keywords ? <meta name="keywords" content={keywords} /> : null}
-		<link rel="icon" type="image/svg+xml" href={faviconUrl} />
+		<link
+			rel="icon"
+			type={faviconIsSvg ? "image/svg+xml" : undefined}
+			href={faviconUrl}
+		/>
+		{
+			appleTouchUrl && (
+				<link rel="apple-touch-icon" sizes="180x180" href={appleTouchUrl} />
+			)
+		}
 		<link rel="canonical" href={canonicalUrl} />
 		<link rel="alternate" hreflang="en" href={urlEn} />
 		<link rel="alternate" hreflang="bn" href={urlBn} />
