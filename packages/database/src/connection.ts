@@ -24,11 +24,21 @@ export function getSql(): ReturnType<typeof postgres> {
   if (poolClient) return poolClient;
 
   const config = getDatabaseConfig();
-  poolClient = postgres(config.DATABASE_POOL_URL ?? config.DATABASE_URL, {
+  const url = config.DATABASE_POOL_URL ?? config.DATABASE_URL;
+  poolClient = postgres(url, {
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,
   });
+  // Masked target log (host + dbname only, never credentials):
+  // compare with the api Worker's "[db] api target" line to prove
+  // both sides share one database.
+  try {
+    const parsed = new URL(url);
+    console.log(`[db] admin target ${parsed.hostname}${parsed.pathname}`);
+  } catch {
+    console.log("[db] admin target (unparseable database URL)");
+  }
 
   return poolClient;
 }

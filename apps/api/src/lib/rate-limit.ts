@@ -40,6 +40,18 @@ export interface RateLimitOptions {
   max: number;
   /** Body message for the 429 response. Defaults to a generic string. */
   message?: string;
+  /**
+   * Prefer the `x-visitor-ip` header over `cf-connecting-ip` when
+   * keying the limiter. Set ONLY on Bearer-token-gated endpoints
+   * whose sole caller is our own public Worker: that Worker forwards
+   * the real visitor IP (its own CF-Connecting-IP) as X-Visitor-IP,
+   * while cf-connecting-ip at THIS Worker is just the public
+   * Worker's egress IP — shared by every visitor, which would make
+   * the limit effectively site-wide. Direct callers still need the
+   * token to get past auth; spoofing the header only moves the
+   * caller into another bucket of an abuse limiter.
+   */
+  preferVisitorIp?: boolean;
 }
 
 interface WindowEntry {
@@ -56,8 +68,21 @@ const MAX_ENTRIES_BEFORE_SWEEP = 1000;
  * the edge; `x-forwarded-for` / `x-real-ip` are fallbacks for
  * non-Cloudflare callers (local dev). Only the first forwarded entry
  * is used — later entries are proxies, not the client.
+ *
+ * With `preferVisitorIp` (token-gated endpoints called by our own
+ * public Worker), a well-formed `x-visitor-ip` wins: cf-connecting-ip
+ * there is the public Worker's egress IP, identical for every
+ * visitor, so keying on it would collapse the limit to site-wide.
  */
-function clientIp(c: Context): string {
+function clientIp(c: Context, preferVisitorIp = false): string {
+  if (preferVisitorIp) {
+    const visitor = c.req.header("x-visitor-ip")?.trim();
+    // Single IP token only — reject lists/whitespace tricks and fall
+    // through to the edge signals below.
+    if (visitor && visitor.length <= 45 && !/[\s,]/.test(visitor)) {
+      return visitor;
+    }
+  }
   const connecting = c.req.header("cf-connecting-ip")?.trim();
   if (connecting) return connecting;
   const forwarded = c.req.header("x-forwarded-for");
@@ -85,7 +110,7 @@ export function createRateLimiter(options: RateLimitOptions): MiddlewareHandler 
       }
     }
 
-    const key = clientIp(c);
+    const key = clientIp(c, options.preferVisitorIp);
     const entry = windows.get(key);
     if (!entry || now >= entry.resetAt) {
       windows.set(key, { count: 1, resetAt: now + windowMs });

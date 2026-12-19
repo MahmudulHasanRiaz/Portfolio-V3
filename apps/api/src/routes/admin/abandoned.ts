@@ -5,13 +5,19 @@
 // Mounted at /api/admin/abandoned (see routes/admin/index.ts).
 //
 // Fidelity notes:
-// - Response shapes match the Next.js routes exactly: list returns the
-//   bare array, newest first; capture returns the bare row (201);
-//   delete returns { success: true }.
-// - AUTH SPLIT (deliberate, preserved exactly): POST is INTENTIONALLY
-//   unauthenticated — public capture (middleware-public /api/abandoned
-//   in the Next.js admin). GET and DELETE require a valid session via
-//   requireAuth, exactly as in the sources. Do NOT add auth to POST.
+// - Capture returns the bare row (201); delete returns
+//   { success: true }. The list shape changed in Batch A (below).
+// - AUTH (changed in Batch A, 2026-12-06): POST now requires a
+//   session like GET and DELETE. The V2-era unauthenticated POST
+//   was a spam sink (anyone could stuff the Recovery queue); public
+//   capture moved to the token-gated POST /api/public/abandoned
+//   (routes/public.ts), which dedupes per contact. This admin POST
+//   remains for staff-side manual captures only.
+// - LIST (changed in Batch A): GET is paginated —
+//   { items, total, limit, offset }, newest first — with a status
+//   filter: default active only (status NULL or 'abandoned'),
+//   ?status=converted, or ?status=all. The Recovery queue is the
+//   only consumer and was updated in the same patch.
 // - Drizzle rows are already keyed by the schema's camelCase property
 //   names, so no case conversion is applied. NOTE: the original repo
 //   returned raw snake_case rows (SELECT *), while the dashboard
@@ -20,13 +26,14 @@
 // - No purgePublicCache / search-indexer / dispatchTrigger calls exist
 //   in these sources.
 import { Hono } from "hono";
-import { desc, eq } from "drizzle-orm";
+import { count, desc, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { createAbandonedLeadSchema } from "@repo/validation";
 import { abandonedLeads } from "@repo/database/schema";
 import { getApiDb } from "../../db";
 import { requireAuth } from "../../lib/admin-auth";
 import { createRateLimiter } from "../../lib/rate-limit";
+import { ensureAbandonedLifecycle } from "../../lib/ensure-schema";
 import {
   invalidParam,
   isRecord,
@@ -72,18 +79,52 @@ const createAbandonedLeadLocalSchema = createAbandonedLeadSchema
     message: "metadata must have at most 50 keys",
   });
 
-// GET / — list abandoned leads, newest first
-// (AbandonedRepository.list). Requires auth.
+// GET / — list abandoned leads, newest first, paginated
+// (AbandonedRepository.list, Batch A shape). Requires auth.
+// ?limit (default 50, max 200), ?offset (default 0),
+// ?status=active|converted|all (default active: status NULL or
+// 'abandoned' — converted captures leave the Recovery queue).
 app.get("/", async (c) => {
   try {
     const user = await requireAuth(c);
     if (!user) return c.json({ error: "Unauthorized" }, 401);
+    const limitRaw = Number.parseInt(c.req.query("limit") ?? "", 10);
+    const offsetRaw = Number.parseInt(c.req.query("offset") ?? "", 10);
+    const limit =
+      Number.isFinite(limitRaw) && limitRaw > 0
+        ? Math.min(limitRaw, 200)
+        : 50;
+    const offset =
+      Number.isFinite(offsetRaw) && offsetRaw > 0 ? offsetRaw : 0;
+    const statusParam = c.req.query("status") ?? "active";
+    const statusFilter =
+      statusParam === "all"
+        ? undefined
+        : statusParam === "converted"
+          ? eq(abandonedLeads.status, "converted")
+          : or(
+              isNull(abandonedLeads.status),
+              eq(abandonedLeads.status, "abandoned"),
+            );
     const db = getApiDb();
+    await ensureAbandonedLifecycle(db);
+    const [totalRow] = await db
+      .select({ value: count() })
+      .from(abandonedLeads)
+      .where(statusFilter);
     const rows = await db
       .select()
       .from(abandonedLeads)
-      .orderBy(desc(abandonedLeads.capturedAt));
-    return c.json(rows);
+      .where(statusFilter)
+      .orderBy(desc(abandonedLeads.capturedAt))
+      .limit(limit)
+      .offset(offset);
+    return c.json({
+      items: rows,
+      total: totalRow?.value ?? 0,
+      limit,
+      offset,
+    });
   } catch (err) {
     return c.json(
       { error: errorMessage(err, "Failed to fetch abandoned leads") },
@@ -92,16 +133,14 @@ app.get("/", async (c) => {
   }
 });
 
-// POST / — capture an abandoned lead (AbandonedRepository.capture).
-// INTENTIONALLY UNAUTHENTICATED: public capture endpoint. Do not
-// require a session here.
+// POST / — staff-side manual capture (AbandonedRepository.capture).
+// Requires a session since Batch A: public capture goes through
+// the token-gated POST /api/public/abandoned, and leaving this
+// route unauthenticated let anyone stuff the Recovery queue.
 //
-// STANDARD: public write endpoints are rate-limited per IP — 10/min
-// here (a visitor abandons a form at most a few times, so 10/min is
-// far above legitimate use and only stops a hammering loop). The
-// helper is in-memory per isolate (best-effort under multi-isolate);
-// a limited request gets 429 + Retry-After, legitimate single
-// submissions are unaffected.
+// The 10/min limiter stays as a belt-and-braces abuse guard on a
+// write endpoint. The helper is in-memory per isolate (best-effort
+// under multi-isolate); a limited request gets 429 + Retry-After.
 const publicWriteLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 10,
@@ -109,6 +148,8 @@ const publicWriteLimiter = createRateLimiter({
 });
 app.post("/", publicWriteLimiter, async (c) => {
   try {
+    const user = await requireAuth(c);
+    if (!user) return c.json({ error: "Unauthorized" }, 401);
     const body = await readJsonBody(c);
     if (!isRecord(body)) {
       return c.json({ error: "Invalid request body" }, 400);
@@ -117,6 +158,7 @@ app.post("/", publicWriteLimiter, async (c) => {
     if ("error" in v) return c.json({ error: v.error }, 400);
     const data = v.data;
     const db = getApiDb();
+    await ensureAbandonedLifecycle(db);
     const [row] = await db
       .insert(abandonedLeads)
       .values({

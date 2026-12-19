@@ -9,10 +9,17 @@ interface AbandonedLead {
   id: string;
   email: string | null;
   phone: string | null;
+  phoneNormalized?: string | null;
   sourcePage: string | null;
   metadata: Record<string, unknown> | null;
+  status?: string | null;
+  convertedLeadId?: string | null;
+  firstSeenAt?: string | null;
+  updatedAt?: string | null;
   capturedAt: string;
 }
+
+const PAGE_SIZE = 20;
 
 interface RecoveryQueueProps {
   refreshKey: number;
@@ -21,6 +28,9 @@ interface RecoveryQueueProps {
 
 export function RecoveryQueue({ refreshKey, onRecovered }: RecoveryQueueProps) {
   const [leads, setLeads] = useState<AbandonedLead[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [showConverted, setShowConverted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -29,13 +39,26 @@ export function RecoveryQueue({ refreshKey, onRecovered }: RecoveryQueueProps) {
   const fetchLeads = () => {
     setLoading(true);
     setError("");
-    fetch("/api/abandoned")
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: String(page * PAGE_SIZE),
+    });
+    if (showConverted) params.set("status", "all");
+    fetch(`/api/abandoned?${params.toString()}`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
       .then((data) => {
-        setLeads(Array.isArray(data) ? data : []);
+        // Paginated shape { items, total }; tolerate the old bare
+        // array during rollout.
+        if (Array.isArray(data)) {
+          setLeads(data);
+          setTotal(data.length);
+        } else {
+          setLeads(Array.isArray(data?.items) ? data.items : []);
+          setTotal(typeof data?.total === "number" ? data.total : 0);
+        }
       })
       .catch(() => setError("Could not load abandoned leads."))
       .finally(() => setLoading(false));
@@ -43,7 +66,28 @@ export function RecoveryQueue({ refreshKey, onRecovered }: RecoveryQueueProps) {
 
   useEffect(() => {
     fetchLeads();
-  }, [refreshKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey, page, showConverted]);
+
+  // After a delete/recover empties the last page, step back one.
+  useEffect(() => {
+    if (!loading && leads.length === 0 && page > 0 && total > 0) {
+      setPage(page - 1);
+    }
+  }, [loading, leads.length, page, total]);
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // One-tap contact links. Digits come from phoneNormalized when
+  // present (8801…), else are derived from the stored phone.
+  const contactDigits = (lead: AbandonedLead): string | null => {
+    if (lead.phoneNormalized) return lead.phoneNormalized;
+    if (!lead.phone) return null;
+    const digits = lead.phone.replace(/\D/g, "");
+    if (/^8801\d{9}$/.test(digits)) return digits;
+    if (/^01\d{9}$/.test(digits)) return `88${digits}`;
+    return digits || null;
+  };
 
   const handleDelete = async (id: string) => {
     const res = await fetch(`/api/abandoned/${id}`, { method: "DELETE" });
@@ -129,16 +173,38 @@ export function RecoveryQueue({ refreshKey, onRecovered }: RecoveryQueueProps) {
                       {lead.capturedAt && <span> · {new Date(lead.capturedAt).toLocaleDateString()}</span>}
                     </div>
                   </div>
-                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={recoveringId === lead.id}
-                      onClick={() => void handleRecover(lead)}
-                    >
-                      <UserPlus size={14} style={{ marginRight: 4 }} />
-                      {recoveringId === lead.id ? "Recovering..." : "Recover"}
-                    </Button>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+                    {lead.status === "converted" && (
+                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--success, #1a7f37)", border: "1px solid var(--success, #1a7f37)", borderRadius: 999, padding: "2px 8px" }}>
+                        Converted
+                      </span>
+                    )}
+                    {lead.email && (
+                      <Button variant="ghost" size="sm" asChild>
+                        <a href={`mailto:${lead.email}`}>Email</a>
+                      </Button>
+                    )}
+                    {contactDigits(lead) && (
+                      <>
+                        <Button variant="ghost" size="sm" asChild>
+                          <a href={`tel:+${contactDigits(lead)}`}>Call</a>
+                        </Button>
+                        <Button variant="ghost" size="sm" asChild>
+                          <a href={`https://wa.me/${contactDigits(lead)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+                        </Button>
+                      </>
+                    )}
+                    {lead.status !== "converted" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={recoveringId === lead.id}
+                        onClick={() => void handleRecover(lead)}
+                      >
+                        <UserPlus size={14} style={{ marginRight: 4 }} />
+                        {recoveringId === lead.id ? "Recovering..." : "Recover"}
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" onClick={() => setPendingDeleteId(lead.id)} aria-label="Delete abandoned lead">
                       <Trash2 size={14} />
                     </Button>
@@ -148,6 +214,22 @@ export function RecoveryQueue({ refreshKey, onRecovered }: RecoveryQueueProps) {
             ))}
           </div>
         )}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, gap: 8, flexWrap: "wrap" }}>
+          <Button variant="ghost" size="sm" onClick={() => { setShowConverted(!showConverted); setPage(0); }}>
+            {showConverted ? "Hide converted" : "Show converted"}
+          </Button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
+              Page {page + 1} of {totalPages} · {total} total
+            </span>
+            <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>
+              Previous
+            </Button>
+            <Button variant="outline" size="sm" disabled={page + 1 >= totalPages || loading} onClick={() => setPage(page + 1)}>
+              Next
+            </Button>
+          </div>
+        </div>
       </CardContent>
       <ConfirmDialog
         open={pendingDeleteId !== null}

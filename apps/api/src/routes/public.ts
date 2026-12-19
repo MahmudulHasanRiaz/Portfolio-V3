@@ -9,11 +9,19 @@
 // isAuthorized) — env PUBLIC_CONTENT_API_TOKEN, or a per-integration
 // Bearer token. NO Better Auth on these routes.
 import { Hono } from "hono";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { leads } from "@repo/database/schema";
+import { abandonedLeads, leads } from "@repo/database/schema";
 import { getApiDb } from "../db";
 import { isRecord, readJsonBody } from "../lib/validate";
 import { createRateLimiter } from "../lib/rate-limit";
+import {
+  convertAbandonedForLead,
+  dispatchTrigger,
+  logActivity,
+  normalizeBdPhoneDigits,
+} from "../lib/side-effects";
+import { ensureAbandonedLifecycle } from "../lib/ensure-schema";
 import {
   getPublicContent,
   getPublicSettings,
@@ -214,18 +222,25 @@ const publicLeadSchema = z
       "Please give a Bangladeshi mobile number — 01XXXXXXXXX or +8801XXXXXXXXX.",
   });
 
-// --- Rate limit (10/hour per IP) -------------------------------------
+// --- Rate limit (10/hour per visitor IP) -----------------------------
 // STANDARD: public write endpoints use the shared helper in
 // lib/rate-limit.ts (10/hour per IP here — the original's limit,
 // preserved exactly). The helper is in-memory per isolate
 // (best-effort under multi-isolate; a shared KV / Durable Object
-// limiter is a cutover concern, not a prerequisite), reads
-// cf-connecting-ip as the client IP, and answers 429 + Retry-After.
-// Legitimate single submissions are unaffected.
+// limiter is a cutover concern, not a prerequisite) and answers
+// 429 + Retry-After. Legitimate single submissions are unaffected.
+//
+// The bucket key is the VISITOR IP: the Astro proxy forwards its
+// CF-Connecting-IP as X-Visitor-IP (preferVisitorIp), because
+// cf-connecting-ip at this Worker is the public Worker's egress IP —
+// keying on that made the limit effectively ~10/hour site-wide, so
+// one spammer could lock out every real lead. The header is trusted
+// only here, on this Bearer-token-gated endpoint.
 const leadsLimiter = createRateLimiter({
   windowMs: 60 * 60 * 1000,
   max: 10,
   message: "Too many requests. Please try again later.",
+  preferVisitorIp: true,
 });
 
 function asField(value: unknown): string {
@@ -288,10 +303,239 @@ app.post("/leads", leadsLimiter, async (c) => {
         leadSource: "website",
       })
       .returning({ id: leads.id });
-    return c.json({ id: inserted?.id }, 201);
-  } catch {
+    if (!inserted) {
+      throw new Error("Lead insert returned no row");
+    }
+    // Post-create side effects — the same trail the admin create
+    // path writes (activity log + lead_created workflow dispatch,
+    // which is what notification workflows hang off), plus marking
+    // any matching abandoned capture converted. All best-effort:
+    // the lead row is already stored, so a side-effect failure is
+    // logged and the visitor still gets their 201. dispatchTrigger
+    // and convertAbandonedForLead never throw by design;
+    // logActivity can, so it is wrapped.
+    try {
+      await logActivity(
+        db,
+        inserted.id,
+        "lead_created",
+        "Lead created via website form",
+        null,
+        { source: "website" },
+      );
+    } catch (err) {
+      console.error("[Public Leads API] Activity log failed:", err);
+    }
+    await dispatchTrigger(db, "lead_created", inserted.id, {
+      id: inserted.id,
+      fullName: parsed.data.name,
+      email: parsed.data.email || null,
+      phone: parsed.data.phone || null,
+      projectType: parsed.data.service || null,
+      message: parsed.data.message || null,
+      leadSource: "website",
+      triggeredBy: null,
+    });
+    await convertAbandonedForLead(
+      db,
+      inserted.id,
+      parsed.data.email || null,
+      normalizeBdPhoneDigits(parsed.data.phone),
+    );
+    return c.json({ id: inserted.id }, 201);
+  } catch (err) {
+    // Log the real failure server-side (never the request body or
+    // token): the previous silent catch hid every insert failure
+    // behind the same generic 500.
+    console.error("[Public Leads API] Error:", err);
     return c.json(
       { error: "Failed to submit. Please try again later." },
+      500,
+    );
+  }
+});
+
+// --- Abandoned-lead capture ------------------------------------------
+// POST /abandoned — the receiving end of the public site's
+// fire-and-forget capture (Astro /api/abandon → here). The Astro
+// proxy forwards only a valid email and/or valid BD phone with the
+// integration token attached; this endpoint validates again
+// (server never trusts the caller) and stores ONE active row per
+// contact: repeat captures from the same email/phone update the
+// existing row (latest sourcePage, merged metadata, updated_at)
+// instead of piling up duplicates. When the contact later submits
+// the form, POST /leads marks the row converted (patch 03).
+//
+// Rate limit: 30/hour per visitor IP (preferVisitorIp — the Astro
+// proxy forwards X-Visitor-IP; cf-connecting-ip here is the public
+// Worker's egress). A real visitor captures a handful of times per
+// form session (debounce + blur + pagehide, fingerprint-deduped
+// client-side), so 30/hour is far above legitimate use.
+const abandonedLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  message: "Too many requests. Please try again later.",
+  preferVisitorIp: true,
+});
+
+type AbandonedRow = typeof abandonedLeads.$inferSelect;
+
+async function findActiveAbandoned(
+  db: ReturnType<typeof getApiDb>,
+  email: string | null,
+  phoneNormalized: string | null,
+): Promise<AbandonedRow | undefined> {
+  const active = or(
+    isNull(abandonedLeads.status),
+    eq(abandonedLeads.status, "abandoned"),
+  );
+  if (email) {
+    const [byEmail] = await db
+      .select()
+      .from(abandonedLeads)
+      .where(
+        and(active, sql`lower(${abandonedLeads.email}) = ${email}`),
+      )
+      .limit(1);
+    if (byEmail) return byEmail;
+  }
+  if (phoneNormalized) {
+    const [byPhone] = await db
+      .select()
+      .from(abandonedLeads)
+      .where(
+        and(
+          active,
+          eq(abandonedLeads.phoneNormalized, phoneNormalized),
+        ),
+      )
+      .limit(1);
+    if (byPhone) return byPhone;
+  }
+  return undefined;
+}
+
+app.post("/abandoned", abandonedLimiter, async (c) => {
+  try {
+    const ok = await isAuthorized(
+      c.req.raw,
+      c.env.PUBLIC_CONTENT_API_TOKEN,
+      waitUntilOf(c),
+    );
+    if (!ok) return c.json({ error: "Unauthorized" }, 401);
+    const body = await readJsonBody(c);
+    if (body === null || !isRecord(body)) {
+      return c.json({ error: "Invalid request body" }, 400);
+    }
+
+    // Contact rule (owner, 2026-12-06): a valid email OR a valid BD
+    // phone. Invalid values are dropped, not stored; if neither
+    // survives, nothing is captured.
+    const emailRaw = asField(body.email);
+    const email =
+      emailRaw.length <= 255 && EMAIL_RE.test(emailRaw)
+        ? emailRaw.toLowerCase()
+        : null;
+    const phoneRaw = asField(body.phone);
+    const phoneNormalized = normalizeBdPhoneDigits(phoneRaw);
+    const phone = phoneNormalized
+      ? phoneRaw.replace(/[\s-]/g, "")
+      : null;
+    if (!email && !phoneNormalized) {
+      return c.json(
+        {
+          error:
+            "A valid email or Bangladeshi phone number is required.",
+        },
+        400,
+      );
+    }
+
+    const name = asField(body.name).slice(0, 255);
+    const service = asField(body.service).slice(0, 255);
+    const source = asField(body.source).slice(0, 255);
+    const sourcePage = asField(body.sourcePage).slice(0, 500);
+    const lang = body.lang === "bn" ? "bn" : "en";
+
+    // Metadata: caller metadata (capped at 50 keys, matching the
+    // admin capture schema) with the top-level context fields
+    // merged over it — Recovery reads metadata.name.
+    const rawMetadata = isRecord(body.metadata) ? body.metadata : {};
+    const metadata: Record<string, unknown> = {
+      ...Object.fromEntries(Object.entries(rawMetadata).slice(0, 50)),
+      ...(name ? { name } : {}),
+      ...(service ? { service } : {}),
+      ...(source ? { source } : {}),
+      lang,
+    };
+
+    const db = getApiDb();
+    await ensureAbandonedLifecycle(db);
+
+    const updateExisting = async (existing: AbandonedRow) => {
+      const existingMetadata = isRecord(existing.metadata)
+        ? existing.metadata
+        : {};
+      await db
+        .update(abandonedLeads)
+        .set({
+          email: existing.email ?? email,
+          phone: existing.phone ?? phone,
+          phoneNormalized:
+            existing.phoneNormalized ?? phoneNormalized,
+          sourcePage: sourcePage || existing.sourcePage,
+          metadata: { ...existingMetadata, ...metadata },
+          updatedAt: new Date(),
+        })
+        .where(eq(abandonedLeads.id, existing.id));
+      return existing.id;
+    };
+
+    const existing = await findActiveAbandoned(
+      db,
+      email,
+      phoneNormalized,
+    );
+    if (existing) {
+      const id = await updateExisting(existing);
+      return c.json({ id, deduped: true }, 201);
+    }
+
+    const now = new Date();
+    try {
+      const [inserted] = await db
+        .insert(abandonedLeads)
+        .values({
+          email,
+          phone,
+          phoneNormalized,
+          sourcePage: sourcePage || null,
+          metadata,
+          firstSeenAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: abandonedLeads.id });
+      if (!inserted) {
+        throw new Error("Abandoned capture insert returned no row");
+      }
+      return c.json({ id: inserted.id, deduped: false }, 201);
+    } catch (insertErr) {
+      // Unique-index race (0044 partial indexes): another capture
+      // for this contact landed between lookup and insert. Re-find
+      // and update instead of failing the capture.
+      const raced = await findActiveAbandoned(
+        db,
+        email,
+        phoneNormalized,
+      );
+      if (!raced) throw insertErr;
+      const id = await updateExisting(raced);
+      return c.json({ id, deduped: true }, 201);
+    }
+  } catch (err) {
+    console.error("[Public Abandoned API] Error:", err);
+    return c.json(
+      { error: "Failed to capture. Please try again later." },
       500,
     );
   }

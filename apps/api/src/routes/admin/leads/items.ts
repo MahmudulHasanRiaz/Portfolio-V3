@@ -77,8 +77,8 @@ import {
   uuidParam,
   validateBody,
 } from "../../../lib/validate";
-import { dispatchTrigger, linkPageViewsToLead, waitUntilOf } from "../../../lib/side-effects";
-import { Env, errorMessage, logActivity } from "./helpers";
+import { dispatchTrigger, linkPageViewsToLead, logActivity, waitUntilOf } from "../../../lib/side-effects";
+import { Env, errorMessage } from "./helpers";
 
 const app = new Hono<Env>();
 
