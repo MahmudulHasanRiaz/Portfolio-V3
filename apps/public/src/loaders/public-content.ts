@@ -433,6 +433,21 @@ async function fetchJson(
 	if (hit && now - hit.at < WORKER_FETCH_TTL_MS) return hit.promise;
 	const promise = fetchJsonUncached(url, token);
 	workerFetchCache.set(url, { promise, at: now });
+	// Speed fix 2026-12-20: never cache a FAILURE for the full 60 s.
+	// Measured live that morning: the same URL alternated between
+	// edge HIT (public, max-age=3600) and no-store/BYPASS, and detail
+	// pages were no-store on every probe — a transient API failure
+	// was memoised per isolate, so every render sharing that isolate
+	// for the next minute fell back to static rows and the middleware
+	// (correctly) refused to cache it. Evicting on rejection keeps
+	// the dedupe for successes and lets the next request retry live
+	// immediately. (Build-time cache above still keeps failures —
+	// a build is a snapshot; see its comment.)
+	promise.catch(() => {
+		if (workerFetchCache.get(url)?.promise === promise) {
+			workerFetchCache.delete(url);
+		}
+	});
 	return promise;
 }
 
@@ -501,18 +516,41 @@ async function fetchJsonUncached(
 	url: string,
 	token: string | undefined,
 ): Promise<unknown> {
-	const bound = await fetchViaHonoBinding(url, token);
-	const res =
-		bound ??
-		(await fetch(url, {
-			headers: token ? { Authorization: `Bearer ${token}` } : {},
-			signal: AbortSignal.timeout(8000),
-		}));
-	if (res.status === 404) return undefined;
-	if (!res.ok) {
-		throw new Error(`Public Content API ${res.status} for ${url}`);
+	// Speed fix 2026-12-20: one immediate retry on a transient
+	// failure (network throw or API 5xx). A single blip used to mark
+	// the whole render as live-fallback, which the middleware serves
+	// no-store — so one bad subrequest cost the page its edge cache
+	// and every visitor paid a full Worker render. Never retry a 4xx
+	// (401/404 are authoritative) and never retry a timeout (the
+	// 8 s bound already elapsed; retrying would double the wait
+	// before the designed static fallback).
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const bound = await fetchViaHonoBinding(url, token);
+			const res =
+				bound ??
+				(await fetch(url, {
+					headers: token ? { Authorization: `Bearer ${token}` } : {},
+					signal: AbortSignal.timeout(8000),
+				}));
+			if (res.status === 404) return undefined;
+			if (!res.ok) {
+				throw new Error(`Public Content API ${res.status} for ${url}`);
+			}
+			return (await res.json()) as unknown;
+		} catch (err) {
+			const status = /Public Content API (\d{3})/.exec(
+				err instanceof Error ? err.message : "",
+			)?.[1];
+			const isTimeout =
+				err instanceof Error &&
+				(err.name === "TimeoutError" || err.name === "AbortError");
+			const transient =
+				!isTimeout && (status === undefined || Number(status) >= 500);
+			if (attempt >= 1 || !transient) throw err;
+			await new Promise((r) => setTimeout(r, 150));
+		}
 	}
-	return (await res.json()) as unknown;
 }
 
 /** API contract for GET {PUBLIC_CONTENT_API_URL}/api/public/settings. */
@@ -740,6 +778,16 @@ const settingsFetchCache = new Map<
 	{ promise: Promise<PublicSettings>; at: number }
 >();
 
+// Speed fix 2026-12-20: settings results that are fail-safe defaults
+// (fetch failed / gate closed / malformed) must not be memoised for
+// 60 s — same isolate-poisoning as the worker fetch cache above:
+// every page rendered in that isolate fell back and shipped
+// no-store. fetchPublicSettingsUncached registers each defaults
+// object it returns here; the wrapper evicts those from the memo so
+// the next request retries live. Successful settings keep the 60 s
+// memo unchanged.
+const fallbackSettingsResults = new WeakSet<PublicSettings>();
+
 export async function fetchPublicSettings(
 	base?: string,
 	token?: string,
@@ -752,6 +800,21 @@ export async function fetchPublicSettings(
 	}
 	const promise = fetchPublicSettingsUncached(base, token);
 	settingsFetchCache.set(key, { promise, at: now });
+	promise.then(
+		(result) => {
+			if (
+				fallbackSettingsResults.has(result) &&
+				settingsFetchCache.get(key)?.promise === promise
+			) {
+				settingsFetchCache.delete(key);
+			}
+		},
+		() => {
+			if (settingsFetchCache.get(key)?.promise === promise) {
+				settingsFetchCache.delete(key);
+			}
+		},
+	);
 	return promise;
 }
 
@@ -767,14 +830,18 @@ async function fetchPublicSettingsUncached(
 	// default settings, e.g. the default favicon, so it must not cache).
 	if (!(await isLiveFetchAllowed())) {
 		markLiveFallback();
-		return { ...DEFAULT_PUBLIC_SETTINGS };
+		const defaults = { ...DEFAULT_PUBLIC_SETTINGS };
+		fallbackSettingsResults.add(defaults);
+		return defaults;
 	}
 	try {
 		const cached: ResolvedBase = { done: false };
 		const apiBase = await resolveApiBase({ apiUrl: base }, cached);
 		if (!apiBase) {
 			markLiveFallback();
-			return { ...DEFAULT_PUBLIC_SETTINGS };
+			const defaults = { ...DEFAULT_PUBLIC_SETTINGS };
+		fallbackSettingsResults.add(defaults);
+		return defaults;
 		}
 		const resolvedToken = token ?? (await resolvePublicContentToken());
 		const raw = await fetchJson(
@@ -783,7 +850,9 @@ async function fetchPublicSettingsUncached(
 		);
 		if (typeof raw !== "object" || raw === null) {
 			markLiveFallback();
-			return { ...DEFAULT_PUBLIC_SETTINGS };
+			const defaults = { ...DEFAULT_PUBLIC_SETTINGS };
+		fallbackSettingsResults.add(defaults);
+		return defaults;
 		}
 		const record = raw as Record<string, unknown>;
 		const portraitUrl =
@@ -971,7 +1040,9 @@ async function fetchPublicSettingsUncached(
 		// fail-safe defaults (default favicon etc.), so mark the
 		// fallback; the middleware serves it no-store.
 		markLiveFallback();
-		return { ...DEFAULT_PUBLIC_SETTINGS };
+		const defaults = { ...DEFAULT_PUBLIC_SETTINGS };
+		fallbackSettingsResults.add(defaults);
+		return defaults;
 	}
 }
 

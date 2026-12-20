@@ -1,0 +1,14 @@
+# Static-asset caching (speed fix 2026-12-20).
+# Measured live: every unhashed public/ asset shipped
+# `Cache-Control: public, max-age=0, must-revalidate`, so repeat
+# visits revalidated detail.js and the Bangla fonts on every page.
+# Hashed /_astro/* assets already ship immutable 1y and are not
+# listed here. Unhashed files can change on deploy, so TTLs stay
+# bounded with stale-while-revalidate instead of immutable:
+# fonts change almost never (1d fresh, 7d SWR), detail.js ships
+# with deploys (1h fresh, 1d SWR — a deploy's JS reaches repeat
+# visitors within the hour, matching the HTML edge TTL).
+/fonts/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/js/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
